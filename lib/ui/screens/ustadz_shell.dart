@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -632,10 +633,13 @@ class _UstadzShellState extends State<UstadzShell> {
   }
 
   Future<void> _importDraftFile() async {
-    final res = await FilePicker.platform.pickFiles(withData: true);
-    if (res == null || res.files.single.bytes == null) return;
+    final files = await FilePicker.pickFiles();
+    if (files.isEmpty) return;
+    final pf = files.first;
+    if (pf.path == null) return;
+    final bytes = await File(pf.path!).readAsBytes();
     final drafts = BackupSyncService.parseAndVerifyTpqDraft(
-      utf8.decode(res.files.single.bytes!),
+      utf8.decode(bytes),
     );
     var out = await widget.repo.importTpqDrafts(drafts);
 

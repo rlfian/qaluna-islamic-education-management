@@ -20,11 +20,11 @@ dependencies:
   cryptography: ^2.7.0
   crypto: ^3.0.6
   url_launcher: ^6.3.1
-  share_plus: ^10.1.4
-  file_picker: ^8.1.7
+  share_plus: ^13.3.1
+  file_picker: ^13.0.0
   pdf: ^3.11.3
   qr_flutter: ^4.1.0
-  record: ^5.2.0
+  record: ^6.2.0
   local_auth: ^2.3.0
   shared_preferences: ^2.3.5
   flutter_contacts: ^1.1.9+2

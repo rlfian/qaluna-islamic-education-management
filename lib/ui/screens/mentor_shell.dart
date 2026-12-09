@@ -81,11 +81,14 @@ class _MentorShellState extends State<MentorShell> {
   }
 
   Future<void> _importRoster() async {
-    final res = await FilePicker.platform.pickFiles(withData: true);
-    if (res == null || res.files.single.bytes == null) return;
+    final files = await FilePicker.pickFiles();
+    if (files.isEmpty) return;
+    final pf = files.first;
+    if (pf.path == null) return;
+    final bytes = await File(pf.path!).readAsBytes();
     final out = await BackupSyncService.importTpqRoster(
       widget.repo.db,
-      utf8.decode(res.files.single.bytes!),
+      utf8.decode(bytes),
     );
     await _refresh();
     if (!mounted) return;
@@ -170,7 +173,12 @@ class _MentorShellState extends State<MentorShell> {
     final dir = await getTemporaryDirectory();
     final file = File(p.join(dir.path, 'qaluna_draf_${TpqRepository.todayYmd()}.tpqdraft'));
     await file.writeAsString(envelope);
-    await Share.shareXFiles([XFile(file.path)], text: 'Draf Setoran Santri Senior (.tpqdraft)');
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        text: 'Draf Setoran Santri Senior (.tpqdraft)',
+      ),
+    );
   }
 
   @override

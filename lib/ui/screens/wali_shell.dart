@@ -311,7 +311,12 @@ class _WaliShellState extends State<WaliShell> {
             final dir = await getTemporaryDirectory();
             final file = File(p.join(dir.path, 'Rapor_${s['nama']}.pdf'));
             await file.writeAsBytes(bytes);
-            await Share.shareXFiles([XFile(file.path)], text: 'Rapor QALUNA ${s['nama']}');
+            await SharePlus.instance.share(
+              ShareParams(
+                files: [XFile(file.path)],
+                text: 'Rapor QALUNA ${s['nama']}',
+              ),
+            );
           },
           icon: const Icon(Icons.picture_as_pdf),
           label: const Text('Bagikan Rapor PDF (Offline-First)'),
@@ -370,7 +375,12 @@ class _WaliShellState extends State<WaliShell> {
                 final dir = await getTemporaryDirectory();
                 final file = File(p.join(dir.path, 'Piagam_${s['nama']}.pdf'));
                 await file.writeAsBytes(bytes);
-                await Share.shareXFiles([XFile(file.path)], text: 'Piagam Khatam ${s['nama']}');
+                await SharePlus.instance.share(
+                  ShareParams(
+                    files: [XFile(file.path)],
+                    text: 'Piagam Khatam ${s['nama']}',
+                  ),
+                );
               },
               icon: const Icon(Icons.workspace_premium, size: 18),
               label: const Text('Piagam PDF'),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -122,13 +124,15 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   }
 
   Future<void> _importCsv() async {
-    final res = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['csv', 'txt'],
-      withData: true,
     );
-    if (res == null || res.files.single.bytes == null) return;
-    final csv = String.fromCharCodes(res.files.single.bytes!);
+    if (files.isEmpty) return;
+    final pf = files.first;
+    if (pf.path == null) return;
+    final bytes = await File(pf.path!).readAsBytes();
+    final csv = utf8.decode(bytes);
     final imported = await widget.repo.importCsvSantri(csv);
     setState(() => _addedSantriCount += imported.imported);
     if (mounted) {

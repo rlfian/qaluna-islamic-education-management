@@ -450,13 +450,15 @@ class _KepalaShellState extends State<KepalaShell> {
   }
 
   Future<void> _importCsvFromA2() async {
-    final res = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['csv', 'txt'],
-      withData: true,
     );
-    if (res == null || res.files.single.bytes == null) return;
-    final out = await widget.repo.importCsvSantri(String.fromCharCodes(res.files.single.bytes!));
+    if (files.isEmpty) return;
+    final pf = files.first;
+    if (pf.path == null) return;
+    final bytes = await File(pf.path!).readAsBytes();
+    final out = await widget.repo.importCsvSantri(utf8.decode(bytes));
     await _refresh();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1546,7 +1548,12 @@ class _KepalaShellState extends State<KepalaShell> {
                           final file = File(p.join(dir.path, 'cadangan_${TpqRepository.todayYmd()}.tpqbak'));
                           await file.writeAsString(content);
                           setMState(() => generatedKey = keyWords);
-                          await Share.shareXFiles([XFile(file.path)], text: 'Cadangan Terenkripsi QALUNA');
+                          await SharePlus.instance.share(
+                            ShareParams(
+                              files: [XFile(file.path)],
+                              text: 'Cadangan Terenkripsi QALUNA',
+                            ),
+                          );
                         },
                         icon: const Icon(Icons.upload),
                         label: const Text('Ekspor .tpqbak'),
@@ -1557,9 +1564,12 @@ class _KepalaShellState extends State<KepalaShell> {
                       child: OutlinedButton.icon(
                         onPressed: () async {
                           if (passCtrl.text.trim().length < 6) return;
-                          final picked = await FilePicker.platform.pickFiles(withData: true);
-                          if (picked == null || picked.files.single.bytes == null) return;
-                          final raw = utf8.decode(picked.files.single.bytes!);
+                          final picked = await FilePicker.pickFiles();
+                          if (picked.isEmpty) return;
+                          final pf = picked.first;
+                          if (pf.path == null) return;
+                          final bytes = await File(pf.path!).readAsBytes();
+                          final raw = utf8.decode(bytes);
                           final count = await BackupSyncService.restoreEncryptedTpqBak(
                             widget.repo.db,
                             bakJsonContent: raw,
@@ -1592,7 +1602,12 @@ class _KepalaShellState extends State<KepalaShell> {
     final dir = await getTemporaryDirectory();
     final file = File(p.join(dir.path, 'qaluna_roster_${TpqRepository.todayYmd()}.tpqroster'));
     await file.writeAsString(jsonStr);
-    await Share.shareXFiles([XFile(file.path)], text: 'Daftar Santri QALUNA (.tpqroster)');
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        text: 'Daftar Santri QALUNA (.tpqroster)',
+      ),
+    );
   }
 
   Future<void> _showProfileAndRaporWebSettings() async {
@@ -1622,9 +1637,9 @@ class _KepalaShellState extends State<KepalaShell> {
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final f = await FilePicker.platform.pickFiles(type: FileType.image);
-                    if (f != null && f.files.single.path != null) {
-                      setDState(() => ttdPath = f.files.single.path);
+                    final files = await FilePicker.pickFiles(type: FileType.image);
+                    if (files.isNotEmpty && files.first.path != null) {
+                      setDState(() => ttdPath = files.first.path);
                     }
                   },
                   icon: const Icon(Icons.draw_outlined),
