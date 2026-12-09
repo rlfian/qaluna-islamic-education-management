@@ -17,11 +17,13 @@ import '../widgets/qaluna_widgets.dart';
 class WaliShell extends StatefulWidget {
   final TpqRepository repo;
   final VoidCallback onSwitchRole;
+  final int? verifiedSantriId;
 
   const WaliShell({
     super.key,
     required this.repo,
     required this.onSwitchRole,
+    this.verifiedSantriId,
   });
 
   @override
@@ -32,6 +34,7 @@ class _WaliShellState extends State<WaliShell> {
   int _tab = 0;
   bool _loading = true;
   bool _gateVerified = false;
+  bool _showAll114Surah = false;
   Map<String, Object?>? _profile;
   List<Map<String, Object?>> _santriList = [];
   Map<String, Object?>? _selectedSantri;
@@ -44,6 +47,7 @@ class _WaliShellState extends State<WaliShell> {
   @override
   void initState() {
     super.initState();
+    _gateVerified = widget.verifiedSantriId != null;
     _refresh();
   }
 
@@ -57,12 +61,22 @@ class _WaliShellState extends State<WaliShell> {
     setState(() => _loading = true);
     try {
       final profile = await widget.repo.getProfile();
-      final santri = await widget.repo.listSantri(activeOnly: true);
+      final allSantri = await widget.repo.listSantri(activeOnly: true);
+      List<Map<String, Object?>> santri = allSantri;
+      if (widget.verifiedSantriId != null) {
+        final primary = allSantri.where((s) => s['id'] == widget.verifiedSantriId).firstOrNull;
+        if (primary != null) {
+          final wa = primary['no_wa_wali'] as String?;
+          santri = (wa != null && wa.isNotEmpty)
+              ? allSantri.where((s) => s['no_wa_wali'] == wa).toList()
+              : [primary];
+        }
+      }
       Map<String, Object?>? chosen = _selectedSantri;
       if (chosen != null) {
         chosen = santri.where((s) => s['id'] == chosen!['id']).firstOrNull ?? santri.firstOrNull;
       } else {
-        chosen = santri.firstOrNull;
+        chosen = santri.where((s) => s['id'] == widget.verifiedSantriId).firstOrNull ?? santri.firstOrNull;
       }
 
       List<Map<String, Object?>> setoran = [];
@@ -99,7 +113,7 @@ class _WaliShellState extends State<WaliShell> {
           QalunaHeader(
             title: namaTpq,
             subtitle: 'QALUNA • Portal Wali Santri',
-            roleLabel: 'Wali Santri',
+            roleLabel: 'Keluar / Ganti Akun',
             onSwitchRole: widget.onSwitchRole,
             actions: [
               if (_santriList.length > 1)
@@ -351,15 +365,18 @@ class _WaliShellState extends State<WaliShell> {
   Widget _buildW3PetaDanPiagam() {
     final s = _selectedSantri!;
     final byNomor = {for (final p in _progresList) p['nomor_surat'] as int: p};
-    final juz30 = SurahLookup.juz30;
+    final surahList = _showAll114Surah ? SurahLookup.all : SurahLookup.juz30;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Row(
           children: [
-            const Expanded(
-              child: Text('Peta 37 Surat Juz 30', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Expanded(
+              child: Text(
+                _showAll114Surah ? 'Peta 114 Surat Al-Qur\'an' : 'Peta 37 Surat Juz 30',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
             ),
             ElevatedButton.icon(
               onPressed: () async {
@@ -387,6 +404,15 @@ class _WaliShellState extends State<WaliShell> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Juz 30 (37 Surat)')),
+            ButtonSegment(value: true, label: Text('Semua (114 Surat)')),
+          ],
+          selected: {_showAll114Surah},
+          onSelectionChanged: (val) => setState(() => _showAll114Surah = val.first),
+        ),
         const SizedBox(height: 10),
         GridView.builder(
           shrinkWrap: true,
@@ -397,9 +423,9 @@ class _WaliShellState extends State<WaliShell> {
             crossAxisSpacing: 8,
             childAspectRatio: 1.9,
           ),
-          itemCount: juz30.length,
+          itemCount: surahList.length,
           itemBuilder: (context, idx) {
-            final surah = juz30[idx];
+            final surah = surahList[idx];
             final row = byNomor[surah.nomor];
             final status = (row?['status_hafalan'] as String?) ?? 'BELUM';
             final due = row != null &&
@@ -414,27 +440,47 @@ class _WaliShellState extends State<WaliShell> {
                     : status == 'PROSES'
                         ? TPQTokens.surfaceSoftGold
                         : TPQTokens.surfaceSoftGray;
-            return Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: TPQTokens.borderCard),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    surah.nama,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+            return InkWell(
+              onTap: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text('${surah.nomor}. ${surah.nama}'),
+                    content: Text(
+                      'Jumlah Ayat: ${surah.jumlahAyat} (Juz ${surah.juzAwal})\n'
+                      'Status: ${due ? "Jatuh Tempo Murajaah" : status}\n'
+                      'Tanggal Lulus: ${row?['tanggal_lulus'] ?? "-"}\n'
+                      'Jadwal Murajaah: ${row?['jadwal_murajaah_berikutnya'] ?? "-"}',
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tutup')),
+                    ],
                   ),
-                  Text(
-                    due ? 'MURAJAAH' : status,
-                    style: const TextStyle(fontSize: 9, color: TPQTokens.textMuted),
-                  ),
-                ],
+                );
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: TPQTokens.borderCard),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      surah.nama,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      due ? 'MURAJAAH' : status,
+                      style: const TextStyle(fontSize: 9, color: TPQTokens.textMuted),
+                    ),
+                  ],
+                ),
               ),
             );
           },

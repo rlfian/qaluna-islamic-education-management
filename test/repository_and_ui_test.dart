@@ -1,9 +1,12 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qaluna_tpq/data/database_helper.dart';
 import 'package:qaluna_tpq/main.dart';
+import 'package:qaluna_tpq/services/auth_service.dart';
 import 'package:qaluna_tpq/services/report_pdf_service.dart';
 import 'package:qaluna_tpq/services/tpq_repository.dart';
-import 'package:qaluna_tpq/ui/screens/setup_wizard_screen.dart';
+import 'package:qaluna_tpq/ui/screens/login_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -147,9 +150,10 @@ void main() {
     });
   });
 
-  group('QALUNA Widget Smoke Tests', () {
-    testWidgets('SetupWizardScreen loads sample data and navigates to KepalaShell', (tester) async {
+  group('QALUNA Production Auth & Widget Tests', () {
+    testWidgets('SetupWizardScreen has no demo button, creates real TPQ + PIN, and supports LoginScreen', (tester) async {
       await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
         final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
         final repo = TpqRepository(db);
 
@@ -160,32 +164,95 @@ void main() {
         await tester.pump();
 
         expect(find.text('QALUNA'), findsOneWidget);
-        final demoBtn = find.text('Muat Data Contoh (Siap Coba)');
-        expect(demoBtn, findsOneWidget);
-        await tester.ensureVisible(demoBtn);
+        expect(find.textContaining('Data Contoh'), findsNothing);
+
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(0), 'TPQ Nurul Huda');
+        await tester.enterText(fields.at(1), 'Ust. Mansur');
+        await tester.enterText(fields.at(3), 'Ust. Mansur');
+        await tester.ensureVisible(fields.at(4));
+        await tester.enterText(fields.at(4), '123456');
+        await tester.ensureVisible(fields.at(5));
+        await tester.enterText(fields.at(5), '123456');
+
+        final nextBtn = find.text('Simpan & Lanjut Tambah Santri');
+        await tester.ensureVisible(nextBtn);
         await tester.pump();
-        await tester.tap(demoBtn);
+        await tester.tap(nextBtn);
+        await Future<void>.delayed(const Duration(milliseconds: 350));
         await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        expect(find.textContaining('2. Tambah Data Santri'), findsOneWidget);
+
+        final toStep3 = find.text('Lanjut Pengaturan Infaq');
+        await tester.ensureVisible(toStep3);
+        await tester.pump();
+        await tester.tap(toStep3);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await tester.pump();
+
+        final finishBtn = find.text('Selesai & Masuk QALUNA');
+        await tester.ensureVisible(finishBtn);
+        await tester.pump();
+        await tester.tap(finishBtn);
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await tester.pump();
+
+        expect(find.text('TPQ Nurul Huda'), findsOneWidget);
+        expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
+
+        // Logout -> LoginScreen must appear and reject wrong PIN
+        await tester.tap(find.text('Keluar / Ganti Akun'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
         await tester.pump();
         await Future<void>.delayed(const Duration(milliseconds: 200));
         await tester.pump();
+        expect(find.text('Pilih Peran Masuk'), findsOneWidget);
 
-        expect(find.text('TPQ Al-Ikhlas'), findsOneWidget);
+        await tester.enterText(find.byType(TextField).first, '999999');
+        await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+        expect(find.textContaining('PIN Kepala TPQ salah'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField).first, '123456');
+        await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await tester.pump();
         expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
 
         await db.close();
       });
     });
 
-    testWidgets('All 4 roles render cleanly without errors', (tester) async {
+    testWidgets('All 4 authenticated role sessions render cleanly', (tester) async {
       await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        await AuthService.setKepalaPin('123456');
         final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
         final repo = TpqRepository(db);
-        await repo.loadSampleDemoData();
+        await repo.upsertProfile(namaTpq: 'TPQ Al-Ikhlas', nominalInfaqDefault: 100000);
+        final uId = await repo.saveUstadz(nama: 'Ust. Ahmad');
+        final sId = await repo.saveSantri(
+          nama: 'Zaki',
+          namaWali: 'Bpk. Hendra',
+          noWaWali: '081234567890',
+          levelBacaan: 'Juz 30',
+        );
 
-        for (final role in QalunaRole.values) {
-          await tester.pumpWidget(QalunaApp(repo: repo, initialRole: role));
+        final sessions = [
+          const LoginSession(role: QalunaRole.kepala),
+          LoginSession(role: QalunaRole.ustadz, ustadzId: uId, ustadzNama: 'Ust. Ahmad'),
+          LoginSession(role: QalunaRole.wali, waliSantriId: sId),
+          const LoginSession(role: QalunaRole.mentor, mentorNama: 'Kakak Ali'),
+        ];
+
+        for (final session in sessions) {
+          await tester.pumpWidget(QalunaApp(repo: repo, initialSession: session));
           await Future<void>.delayed(const Duration(milliseconds: 150));
           await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 150));

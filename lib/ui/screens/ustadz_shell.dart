@@ -17,11 +17,15 @@ import '../widgets/qaluna_widgets.dart';
 class UstadzShell extends StatefulWidget {
   final TpqRepository repo;
   final VoidCallback onSwitchRole;
+  final int? initialUstadzId;
+  final String? initialUstadzNama;
 
   const UstadzShell({
     super.key,
     required this.repo,
     required this.onSwitchRole,
+    this.initialUstadzId,
+    this.initialUstadzNama,
   });
 
   @override
@@ -42,6 +46,7 @@ class _UstadzShellState extends State<UstadzShell> {
   // U3 Form state (one-handed)
   int? _selectedSantriId;
   int? _selectedUstadzId;
+  String _antreanSearch = '';
   String _metode = 'TAHFIDZ_BARU';
   int? _nomorSurat = 78;
   String _suratAtauJilid = 'An-Naba';
@@ -60,6 +65,7 @@ class _UstadzShellState extends State<UstadzShell> {
   @override
   void initState() {
     super.initState();
+    _selectedUstadzId = widget.initialUstadzId;
     _refresh();
   }
 
@@ -224,8 +230,8 @@ class _UstadzShellState extends State<UstadzShell> {
         children: [
           QalunaHeader(
             title: namaTpq,
-            subtitle: 'QALUNA • Ustadz / Ustadzah Penyimak',
-            roleLabel: 'Ustadz',
+            subtitle: 'QALUNA • ${widget.initialUstadzNama ?? "Ustadz Penyimak"}',
+            roleLabel: 'Keluar / Ganti Akun',
             onSwitchRole: widget.onSwitchRole,
             actions: [
               IconButton(
@@ -280,31 +286,53 @@ class _UstadzShellState extends State<UstadzShell> {
         ),
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: _santriList.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, idx) {
-        final s = _santriList[idx];
-        final sid = s['id'] as int;
-        final statusPresensi = _presensiMap[sid] ?? 'HADIR';
-        return Card(
-          child: ListTile(
-            title: Text(s['nama'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${s['level_bacaan']} • Tajwid: ${s['nilai_tajwid_terakhir']} • $statusPresensi'),
-            trailing: ElevatedButton(
-              onPressed: () async {
-                setState(() {
-                  _selectedSantriId = sid;
-                  _tab = 2;
-                });
-                await _applyAutoPrefill(sid);
-              },
-              child: const Text('Simak'),
+    final q = _antreanSearch.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? _santriList
+        : _santriList
+            .where((s) => (s['nama'] as String).toLowerCase().contains(q))
+            .toList();
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: TextField(
+            decoration: const InputDecoration(
+              hintText: 'Cari nama santri...',
+              prefixIcon: Icon(Icons.search),
             ),
+            onChanged: (v) => setState(() => _antreanSearch = v),
           ),
-        );
-      },
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: filtered.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, idx) {
+              final s = filtered[idx];
+              final sid = s['id'] as int;
+              final statusPresensi = _presensiMap[sid] ?? 'HADIR';
+              return Card(
+                child: ListTile(
+                  title: Text(s['nama'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${s['level_bacaan']} • Tajwid: ${s['nilai_tajwid_terakhir']} • $statusPresensi'),
+                  trailing: ElevatedButton(
+                    onPressed: () async {
+                      setState(() {
+                        _selectedSantriId = sid;
+                        _tab = 2;
+                      });
+                      await _applyAutoPrefill(sid);
+                    },
+                    child: const Text('Simak'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -723,36 +751,151 @@ class _UstadzShellState extends State<UstadzShell> {
                 child: ListTile(
                   title: Text('${r['nama_santri']} • ${r['surat_atau_jilid']}'),
                   subtitle: Text('${r['ayat_atau_halaman']} • ${r['nilai_kelancaran']} (${r['nilai_tajwid']})'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: TPQTokens.brandCoralText),
-                    tooltip: 'Batalkan Setoran & Rekomputasi',
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('D8 • Batalkan Setoran Ini?'),
-                          content: const Text(
-                            'Status hafalan surat dan nilai tajwid santri akan dihitung ulang otomatis dari riwayat tersisa.',
-                          ),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Tutup')),
-                            ElevatedButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Batalkan & Hitung Ulang'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, color: TPQTokens.brandInfoBlue),
+                        tooltip: 'Ubah Setoran & Rekomputasi',
+                        onPressed: () => _showEditSetoranDialog(r),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: TPQTokens.brandCoralText),
+                        tooltip: 'Batalkan Setoran & Rekomputasi',
+                        onPressed: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('D8 • Batalkan Setoran Ini?'),
+                              content: const Text(
+                                'Status hafalan surat dan nilai tajwid santri akan dihitung ulang otomatis dari riwayat tersisa.',
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Tutup')),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Batalkan & Hitung Ulang'),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      );
-                      if (confirm == true) {
-                        await widget.repo.deleteSetoran(r['id'] as int);
-                        await _refresh();
-                      }
-                    },
+                          );
+                          if (confirm == true) {
+                            await widget.repo.deleteSetoran(r['id'] as int);
+                            await _refresh();
+                          }
+                        },
+                      ),
+                    ],
                   ),
                 ),
               ),
             )),
       ],
+    );
+  }
+
+  Future<void> _showEditSetoranDialog(Map<String, Object?> r) async {
+    final mulaiCtrl = TextEditingController(text: '${r['ayat_mulai'] ?? 1}');
+    final selesaiCtrl = TextEditingController(text: '${r['ayat_selesai'] ?? 5}');
+    final catCtrl = TextEditingController(text: (r['catatan_ustadz'] as String?) ?? '');
+    var kelancaran = r['nilai_kelancaran'] as String;
+    var tajwid = r['nilai_tajwid'] as String;
+    var lulusTasmi = (r['is_lulus_tasmi'] as int? ?? 0) == 1;
+    final metode = r['metode_bacaan'] as String;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDState) => AlertDialog(
+          title: Text('D8 • Ubah Setoran ${r['nama_santri']}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${r['surat_atau_jilid']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: mulaiCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Mulai'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: selesaiCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Selesai'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: kelancaran,
+                  decoration: const InputDecoration(labelText: 'Kelancaran'),
+                  items: KurikulumMateri.nilaiKelancaran
+                      .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                      .toList(),
+                  onChanged: (v) => setDState(() => kelancaran = v ?? kelancaran),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: tajwid,
+                  decoration: const InputDecoration(labelText: 'Tajwid'),
+                  items: KurikulumMateri.nilaiTajwid
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                      .toList(),
+                  onChanged: (v) => setDState(() => tajwid = v ?? tajwid),
+                ),
+                if (metode == 'TAHFIDZ_BARU')
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Lulus Tasmi\''),
+                    value: lulusTasmi,
+                    onChanged: (v) => setDState(() => lulusTasmi = v),
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: catCtrl,
+                  decoration: const InputDecoration(labelText: 'Catatan Ustadz'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            ElevatedButton(
+              onPressed: () async {
+                final m = int.tryParse(mulaiCtrl.text.trim()) ?? 1;
+                final s = int.tryParse(selesaiCtrl.text.trim()) ?? m;
+                final capaian = KurikulumMateri.isQuranAyatBased(metode)
+                    ? 'ayat $m-$s${lulusTasmi ? " (Lulus Tasmi')" : ""}'
+                    : 'hal. $m-$s';
+                await widget.repo.updateSetoran(
+                  setoranId: r['id'] as int,
+                  metodeBacaan: metode,
+                  nomorSurat: r['nomor_surat'] as int?,
+                  suratAtauJilid: r['surat_atau_jilid'] as String,
+                  ayatMulai: m,
+                  ayatSelesai: s,
+                  ayatAtauHalaman: capaian,
+                  isLulusTasmi: lulusTasmi,
+                  nilaiKelancaran: kelancaran,
+                  nilaiTajwid: tajwid,
+                  catatanUstadz: catCtrl.text,
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _refresh();
+              },
+              child: const Text('Simpan Perubahan'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

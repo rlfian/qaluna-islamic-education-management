@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qaluna_tpq/data/database_helper.dart';
 import 'package:qaluna_tpq/data/surah_lookup.dart';
+import 'package:qaluna_tpq/services/auth_service.dart';
 import 'package:qaluna_tpq/services/backup_sync_service.dart';
 import 'package:qaluna_tpq/services/murajaah_service.dart';
 import 'package:qaluna_tpq/services/qris_service.dart';
 import 'package:qaluna_tpq/services/tpq_repository.dart';
 import 'package:qaluna_tpq/services/wa_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -180,6 +182,27 @@ void main() {
 
       await db1.close();
       await db2.close();
+    });
+  });
+
+  group('AuthService', () {
+    test('hashes and verifies Kepala PIN, per-Ustadz PIN, and Mentor code securely', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await AuthService.hasKepalaPin(), isFalse);
+
+      await AuthService.setKepalaPin('135790');
+      expect(await AuthService.hasKepalaPin(), isTrue);
+      expect(await AuthService.verifyKepalaPin('135790'), isTrue);
+      expect(await AuthService.verifyKepalaPin('000000'), isFalse);
+
+      await AuthService.setUstadzPin('ust-uuid-1', '2468');
+      expect(await AuthService.hasUstadzPin('ust-uuid-1'), isTrue);
+      expect(await AuthService.verifyUstadzPin('ust-uuid-1', '2468'), isTrue);
+      expect(await AuthService.verifyUstadzPin('ust-uuid-1', '9999'), isFalse);
+
+      await AuthService.setMentorAccessCode('MENTOR26');
+      expect(await AuthService.verifyMentorAccessCode('MENTOR26'), isTrue);
+      expect(await AuthService.verifyMentorAccessCode('WRONG'), isFalse);
     });
   });
 }

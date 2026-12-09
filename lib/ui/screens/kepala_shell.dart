@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/qris_service.dart';
 import '../../services/tpq_repository.dart';
@@ -47,6 +48,7 @@ class _KepalaShellState extends State<KepalaShell> {
   List<Map<String, Object?>> _sesiHariIni = [];
 
   int _a2SubTab = 0; // 0 = Santri, 1 = Ustadz
+  String _santriQuery = '';
   String _infaqQuery = '';
   bool _onlyUnpaid = false;
 
@@ -158,7 +160,7 @@ class _KepalaShellState extends State<KepalaShell> {
           QalunaHeader(
             title: namaTpq,
             subtitle: 'QALUNA • Kepala & Bendahara TPQ',
-            roleLabel: 'Kepala TPQ',
+            roleLabel: 'Keluar / Ganti Akun',
             onSwitchRole: widget.onSwitchRole,
             actions: [
               IconButton(
@@ -351,45 +353,65 @@ class _KepalaShellState extends State<KepalaShell> {
 
   // ==================== A2 ANAK, GURU & TARIF ====================
   Widget _buildA2AnakGuru() {
+    final sq = _santriQuery.trim().toLowerCase();
+    final filteredSantri = sq.isEmpty
+        ? _santriList
+        : _santriList
+            .where((s) => (s['nama'] as String).toLowerCase().contains(sq))
+            .toList();
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
+          child: Column(
             children: [
-              ChoiceChip(
-                label: Text('Santri (${_santriList.length})'),
-                selected: _a2SubTab == 0,
-                onSelected: (_) => setState(() => _a2SubTab = 0),
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: Text('Santri (${_santriList.length})'),
+                    selected: _a2SubTab == 0,
+                    onSelected: (_) => setState(() => _a2SubTab = 0),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: Text('Ustadz (${_ustadzList.length})'),
+                    selected: _a2SubTab == 1,
+                    onSelected: (_) => setState(() => _a2SubTab = 1),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: _importCsvFromA2,
+                    icon: const Icon(Icons.upload_file),
+                    tooltip: 'Impor CSV Santri',
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () => _a2SubTab == 0 ? _showD2FormSantri() : _showFormUstadz(),
+                    icon: const Icon(Icons.add),
+                    label: Text(_a2SubTab == 0 ? 'Anak' : 'Guru'),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: Text('Ustadz (${_ustadzList.length})'),
-                selected: _a2SubTab == 1,
-                onSelected: (_) => setState(() => _a2SubTab = 1),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed: _importCsvFromA2,
-                icon: const Icon(Icons.upload_file),
-                tooltip: 'Impor CSV Santri',
-              ),
-              ElevatedButton.icon(
-                onPressed: () => _a2SubTab == 0 ? _showD2FormSantri() : _showFormUstadz(),
-                icon: const Icon(Icons.add),
-                label: Text(_a2SubTab == 0 ? 'Anak' : 'Guru'),
-              ),
+              if (_a2SubTab == 0) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Cari nama santri...',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (v) => setState(() => _santriQuery = v),
+                ),
+              ],
             ],
           ),
         ),
         Expanded(
           child: _a2SubTab == 0
-              ? (_santriList.isEmpty
+              ? (filteredSantri.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(16),
                       child: EmptyStateCard(
                         icon: Icons.school_outlined,
-                        title: 'Belum Ada Santri Aktif',
+                        title: _santriList.isEmpty ? 'Belum Ada Santri Aktif' : 'Santri Tidak Ditemukan',
                         message: 'Tambahkan santri satu per satu atau impor file CSV.',
                         actionLabel: 'Tambah Santri',
                         onAction: () => _showD2FormSantri(),
@@ -397,10 +419,10 @@ class _KepalaShellState extends State<KepalaShell> {
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
-                      itemCount: _santriList.length,
+                      itemCount: filteredSantri.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, idx) {
-                        final s = _santriList[idx];
+                        final s = filteredSantri[idx];
                         final kode = s['kode_unik_infaq'];
                         return Card(
                           child: ListTile(
@@ -621,35 +643,61 @@ class _KepalaShellState extends State<KepalaShell> {
     final namaCtrl = TextEditingController(text: existing?['nama'] as String? ?? '');
     final waCtrl = TextEditingController(text: existing?['no_wa'] as String? ?? '');
     final specCtrl = TextEditingController(text: existing?['spesialisasi'] as String? ?? '');
+    final pinCtrl = TextEditingController();
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(existing == null ? 'Tambah Ustadz / Pengajar' : 'Ubah Data Ustadz'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: namaCtrl, decoration: const InputDecoration(labelText: 'Nama Ustadz')),
-            const SizedBox(height: 10),
-            TextField(
-              controller: waCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Nomor WA (08... / 628...)'),
-            ),
-            const SizedBox(height: 10),
-            TextField(controller: specCtrl, decoration: const InputDecoration(labelText: 'Spesialisasi')),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: namaCtrl, decoration: const InputDecoration(labelText: 'Nama Ustadz *')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: waCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Nomor WA (08... / 628...)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: specCtrl, decoration: const InputDecoration(labelText: 'Spesialisasi')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: pinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: const InputDecoration(
+                  labelText: 'PIN Login Ustadz (4-6 digit, Opsional)',
+                  helperText: 'Kosongkan jika memakai PIN Kepala saat login',
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           ElevatedButton(
             onPressed: () async {
-              if (namaCtrl.text.trim().isEmpty) return;
-              await widget.repo.saveUstadz(
+              if (namaCtrl.text.trim().isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Nama Ustadz wajib diisi')),
+                );
+                return;
+              }
+              final uid = await widget.repo.saveUstadz(
                 id: existing?['id'] as int?,
                 nama: namaCtrl.text,
                 noWa: waCtrl.text,
                 spesialisasi: specCtrl.text,
               );
+              if (pinCtrl.text.trim().length >= 4) {
+                final uList = await widget.repo.listUstadz(activeOnly: false);
+                final saved = uList.where((u) => u['id'] == uid).firstOrNull;
+                if (saved != null) {
+                  await AuthService.setUstadzPin(saved['uuid'] as String, pinCtrl.text.trim());
+                }
+              }
               if (ctx.mounted) Navigator.pop(ctx);
               await _refresh();
             },

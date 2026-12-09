@@ -15,11 +15,13 @@ import '../widgets/qaluna_widgets.dart';
 class MentorShell extends StatefulWidget {
   final TpqRepository repo;
   final VoidCallback onSwitchRole;
+  final String? initialMentorNama;
 
   const MentorShell({
     super.key,
     required this.repo,
     required this.onSwitchRole,
+    this.initialMentorNama,
   });
 
   @override
@@ -50,6 +52,9 @@ class _MentorShellState extends State<MentorShell> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialMentorNama != null && widget.initialMentorNama!.isNotEmpty) {
+      _mentorNamaCtrl.text = widget.initialMentorNama!;
+    }
     _refresh();
   }
 
@@ -105,7 +110,12 @@ class _MentorShellState extends State<MentorShell> {
         : 'hal. $_ayatMulai-$_ayatSelesai';
 
     if (_isTempNewSantri) {
-      if (_tempNamaCtrl.text.trim().isEmpty) return;
+      if (_tempNamaCtrl.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Masukkan nama santri baru terlebih dahulu')),
+        );
+        return;
+      }
       _unsyncedTempDrafts.add({
         'sync_uuid': const Uuid().v4(),
         'santri_uuid': const Uuid().v4(),
@@ -190,7 +200,7 @@ class _MentorShellState extends State<MentorShell> {
           QalunaHeader(
             title: namaTpq,
             subtitle: 'QALUNA • Santri Senior / Mentor Sebaya',
-            roleLabel: 'Santri Senior',
+            roleLabel: 'Keluar / Ganti Akun',
             onSwitchRole: widget.onSwitchRole,
           ),
           Expanded(
