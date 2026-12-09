@@ -111,9 +111,10 @@ class _WaliShellState extends State<WaliShell> {
       body: Column(
         children: [
           QalunaHeader(
-            title: namaTpq,
-            subtitle: 'QALUNA • Portal Wali Santri',
-            roleLabel: 'Keluar / Ganti Akun',
+            title: 'Portal Wali • ${_selectedSantri?['nama'] ?? 'Ananda'}',
+            subtitle: 'Kode Lembaga: ${(_profile?['kode_tpq'] as String?) ?? 'LOKAL'} • QALUNA',
+            institutionBadge: namaTpq,
+            roleLabel: 'Keluar',
             onSwitchRole: widget.onSwitchRole,
             actions: [
               if (_santriList.length > 1)
@@ -134,7 +135,7 @@ class _WaliShellState extends State<WaliShell> {
                 ),
             ],
           ),
-          Expanded(
+          QalunaOverlapBody(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _selectedSantri == null
@@ -239,6 +240,9 @@ class _WaliShellState extends State<WaliShell> {
   Widget _buildW1PesanWa() {
     final s = _selectedSantri!;
     final latest = _setoranList.firstOrNull;
+    final lulusJuz30 = _progresList
+        .where((p) => (p['nomor_surat'] as int) >= 78 && p['status_hafalan'] == 'LULUS_TASMI')
+        .length;
     final preview = latest == null
         ? 'Belum ada setoran terbaru untuk ${s['nama']}.'
         : WaService.buildSetoranMessage(
@@ -253,18 +257,77 @@ class _WaliShellState extends State<WaliShell> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          color: TPQTokens.surfaceSoftEmerald,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Pratinjau Pesan WhatsApp Harian', style: TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                Text(preview, style: const TextStyle(fontSize: 14)),
-              ],
-            ),
+        Container(
+          decoration: BoxDecoration(
+            color: TPQTokens.surfaceCard,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: TPQTokens.borderCard),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                color: TPQTokens.brandEmeraldDeep,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'KARTU MENGAJI ANAK',
+                      style: TextStyle(
+                        color: TPQTokens.brandGoldFab,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${s['nama']} • ${latest != null ? (latest['tanggal_waktu'] as String).split('T').first : 'Hari Ini'}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (latest != null) ...[
+                      Text(
+                        '${latest['surat_atau_jilid']} (${latest['ayat_atau_halaman']})',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 6),
+                      StatusBadge(
+                        text: '${latest['nilai_kelancaran']} • TAJWID ${latest['nilai_tajwid']}',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      'Juz 30: $lulusJuz30 dari 37 Surat Lulus Tasmi\'',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(
+                      value: (lulusJuz30 / 37).clamp(0.0, 1.0),
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(6),
+                      backgroundColor: TPQTokens.surfaceSoftGray,
+                      color: TPQTokens.brandGreenCta,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(preview, style: const TextStyle(fontSize: 13, color: TPQTokens.textMuted)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -277,7 +340,7 @@ class _WaliShellState extends State<WaliShell> {
             );
           },
           icon: const Icon(Icons.copy),
-          label: const Text('Salin Teks Laporan'),
+          label: const Text('Salin Teks Laporan WA'),
         ),
       ],
     );
@@ -428,6 +491,10 @@ class _WaliShellState extends State<WaliShell> {
             final surah = surahList[idx];
             final row = byNomor[surah.nomor];
             final status = (row?['status_hafalan'] as String?) ?? 'BELUM';
+            final achievedAyat = (row?['ayat_tercapai'] as int?) ?? 0;
+            final totalAyat = (row?['jumlah_ayat'] as int?) ?? surah.jumlahAyat;
+            final ratio = totalAyat > 0 ? (achievedAyat / totalAyat).clamp(0.0, 1.0) : 0.0;
+            final pct = (ratio * 100).round();
             final due = row != null &&
                 MurajaahService.isMurajaahDue(
                   statusHafalan: status,
@@ -447,7 +514,9 @@ class _WaliShellState extends State<WaliShell> {
                   builder: (ctx) => AlertDialog(
                     title: Text('${surah.nomor}. ${surah.nama}'),
                     content: Text(
-                      'Jumlah Ayat: ${surah.jumlahAyat} (Juz ${surah.juzAwal})\n'
+                      'Progres Ayat: $achievedAyat / $totalAyat ayat ($pct%)\n'
+                      'Rincian: ${row?['ayat_rentang'] ?? 'Belum disetor'}\n'
+                      'Juz: ${surah.juzAwal}\n'
                       'Status: ${due ? "Jatuh Tempo Murajaah" : status}\n'
                       'Tanggal Lulus: ${row?['tanggal_lulus'] ?? "-"}\n'
                       'Jadwal Murajaah: ${row?['jadwal_murajaah_berikutnya'] ?? "-"}',
@@ -460,7 +529,7 @@ class _WaliShellState extends State<WaliShell> {
               },
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(10),
@@ -476,8 +545,26 @@ class _WaliShellState extends State<WaliShell> {
                       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      due ? 'MURAJAAH' : status,
-                      style: const TextStyle(fontSize: 9, color: TPQTokens.textMuted),
+                      due
+                          ? 'MURAJAAH'
+                          : status == 'LULUS_TASMI'
+                              ? 'Tuntas ($totalAyat)'
+                              : achievedAyat > 0
+                                  ? '$achievedAyat/$totalAyat ($pct%)'
+                                  : 'Belum',
+                      style: const TextStyle(fontSize: 9.5, color: TPQTokens.textMuted, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 3),
+                    LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 3,
+                      borderRadius: BorderRadius.circular(4),
+                      backgroundColor: Colors.white.withValues(alpha: 0.7),
+                      color: due
+                          ? TPQTokens.brandCoralText
+                          : status == 'LULUS_TASMI'
+                              ? TPQTokens.brandGreenCta
+                              : TPQTokens.brandAmberText,
                     ),
                   ],
                 ),
@@ -504,6 +591,8 @@ class _WaliShellState extends State<WaliShell> {
 
     final nominalUnik = openBill['nominal_qris_unik'] as int;
     final staticQris = (_profile?['qris_static_payload'] as String?) ?? '';
+    final qrisImgPath = (_profile?['qris_image_path'] as String?) ?? '';
+    final hasUploadedImage = qrisImgPath.isNotEmpty && File(qrisImgPath).existsSync();
     final qrisMode = (_profile?['qris_mode'] as String?) ?? 'STATIS';
     String? qrData;
     if (staticQris.isNotEmpty && QrisService.isValidQrisPayload(staticQris)) {
@@ -531,7 +620,16 @@ class _WaliShellState extends State<WaliShell> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (qrData != null)
+                if (hasUploadedImage)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      File(qrisImgPath),
+                      height: 240,
+                      fit: BoxFit.contain,
+                    ),
+                  )
+                else if (qrData != null)
                   QrImageView(data: qrData, size: 190)
                 else
                   const Text(

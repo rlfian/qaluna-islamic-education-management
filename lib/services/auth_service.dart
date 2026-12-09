@@ -10,6 +10,28 @@ class AuthService {
   static const _kepalaPinKey = 'qaluna_kepala_pin_v1';
   static const _mentorCodeKey = 'qaluna_mentor_code_v1';
   static const _ustadzPrefix = 'qaluna_ustadz_pin_v1_';
+  static const _savedSessionKey = 'qaluna_saved_session_v1';
+
+  static Future<void> saveSessionJson(Map<String, dynamic> sessionMap) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_savedSessionKey, jsonEncode(sessionMap));
+  }
+
+  static Future<Map<String, dynamic>?> loadSavedSessionJson() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_savedSessionKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> clearSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_savedSessionKey);
+  }
 
   static String _hashPin(String pin, String salt) {
     final bytes = utf8.encode('$salt:$pin');

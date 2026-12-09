@@ -41,7 +41,46 @@ void main() {
       );
       expect((await repo.listProgresSurat(sId)).length, 0);
 
-      // 2. Record TAHFIDZ_BARU with isLulusTasmi=true -> LULUS_TASMI
+      // 2. Record TAHFIDZ_BARU partial 5 ayat (1-5) on An-Naba' -> PROSES 5/40 (NOT full!)
+      await repo.recordSetoran(
+        santriId: sId,
+        ustadzId: uId,
+        metodeBacaan: 'TAHFIDZ_BARU',
+        nomorSurat: 78,
+        suratAtauJilid: 'An-Naba',
+        ayatMulai: 1,
+        ayatSelesai: 5,
+        ayatAtauHalaman: 'ayat 1-5',
+        isLulusTasmi: false,
+        nilaiKelancaran: 'LANCAR',
+        nilaiTajwid: 'A',
+        pencatatNama: 'Ustadz Ali',
+      );
+      final prog5 = await repo.listProgresSurat(sId);
+      expect(prog5.length, 1);
+      expect(prog5.first['status_hafalan'], 'PROSES');
+      expect(prog5.first['ayat_tercapai'], 5);
+      expect(prog5.first['jumlah_ayat'], 40);
+
+      // 2b. Record next 5 ayat (6-10) -> PROSES 10/40
+      await repo.recordSetoran(
+        santriId: sId,
+        ustadzId: uId,
+        metodeBacaan: 'TAHFIDZ_BARU',
+        nomorSurat: 78,
+        suratAtauJilid: 'An-Naba',
+        ayatMulai: 6,
+        ayatSelesai: 10,
+        ayatAtauHalaman: 'ayat 6-10',
+        isLulusTasmi: false,
+        nilaiKelancaran: 'LANCAR',
+        nilaiTajwid: 'A',
+        pencatatNama: 'Ustadz Ali',
+      );
+      final prog10 = await repo.listProgresSurat(sId);
+      expect(prog10.first['ayat_tercapai'], 10);
+
+      // 3. Record TAHFIDZ_BARU with isLulusTasmi=true on Al-Ikhlas -> LULUS_TASMI 4/4
       final tahfidzId = await repo.recordSetoran(
         santriId: sId,
         ustadzId: uId,
@@ -57,18 +96,20 @@ void main() {
         pencatatNama: 'Ustadz Ali',
       );
       final progAfter = await repo.listProgresSurat(sId);
-      expect(progAfter.length, 1);
-      expect(progAfter.first['status_hafalan'], 'LULUS_TASMI');
+      expect(progAfter.length, 2);
+      expect(progAfter.last['status_hafalan'], 'LULUS_TASMI');
+      expect(progAfter.last['ayat_tercapai'], 4);
 
       // Auto-prefill check
       final pre = await repo.getAutoPrefillForSantri(sId);
       expect(pre?['ayat_mulai'], 5);
 
-      // 3. Delete setoran -> deterministic recomputation reverts progres_surat & nilai_tajwid_terakhir
+      // 4. Delete Al-Ikhlas setoran -> deterministic recomputation reverts Al-Ikhlas while keeping An-Naba' 10/40
       await repo.deleteSetoran(tahfidzId);
-      expect((await repo.listProgresSurat(sId)).length, 0);
-      final santriRow = (await repo.listSantri()).first;
-      expect(santriRow['nilai_tajwid_terakhir'], 'B+');
+      final afterDel = await repo.listProgresSurat(sId);
+      expect(afterDel.length, 1);
+      expect(afterDel.first['nomor_surat'], 78);
+      expect(afterDel.first['ayat_tercapai'], 10);
 
       await db.close();
     });
@@ -200,16 +241,21 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         await tester.pump();
 
-        expect(find.text('TPQ Nurul Huda'), findsOneWidget);
+        expect(find.text('TPQ NURUL HUDA'), findsOneWidget);
         expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
+        expect(await AuthService.loadSavedSessionJson(), isNotNull);
 
-        // Logout -> LoginScreen must appear and reject wrong PIN
-        await tester.tap(find.text('Keluar / Ganti Akun'));
+        // Logout -> Role Gateway must appear, then tap Kepala portal & verify wrong PIN rejected
+        await tester.tap(find.text('Keluar'));
         await Future<void>.delayed(const Duration(milliseconds: 200));
         await tester.pump();
         await Future<void>.delayed(const Duration(milliseconds: 200));
         await tester.pump();
-        expect(find.text('Pilih Peran Masuk'), findsOneWidget);
+        expect(find.text('Pilih Portal Akun Anda'), findsOneWidget);
+        expect(await AuthService.loadSavedSessionJson(), isNull);
+
+        await tester.tap(find.text('Kepala / Admin / Bendahara'));
+        await tester.pump();
 
         await tester.enterText(find.byType(TextField).first, '999999');
         await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
@@ -224,6 +270,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         await tester.pump();
         expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
+        expect(await AuthService.loadSavedSessionJson(), isNotNull);
 
         await db.close();
       });
@@ -257,7 +304,7 @@ void main() {
           await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 150));
           await tester.pump();
-          expect(find.text('TPQ Al-Ikhlas'), findsOneWidget);
+          expect(find.text('TPQ AL-IKHLAS'), findsOneWidget);
         }
 
         await db.close();

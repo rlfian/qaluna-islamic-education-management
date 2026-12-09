@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/database_helper.dart';
+import 'services/auth_service.dart';
+import 'services/cloud_sync_service.dart';
 import 'services/tpq_repository.dart';
 import 'theme/qaluna_theme.dart';
 import 'ui/screens/kepala_shell.dart';
@@ -12,6 +14,7 @@ import 'ui/screens/wali_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await CloudSyncService.initializeIfConfigured();
   final db = await DatabaseHelper.instance.database;
   final repo = TpqRepository(db);
   await repo.cleanupExpiredAudioFiles();
@@ -72,14 +75,25 @@ class _QalunaRootRouterState extends State<_QalunaRootRouter> {
 
   Future<void> _checkProfile() async {
     final profile = await widget.repo.getProfile();
+    LoginSession? saved = _session;
+    if (saved == null && profile != null) {
+      final raw = await AuthService.loadSavedSessionJson();
+      if (raw != null) {
+        saved = LoginSession.fromJson(raw);
+      }
+    }
     if (!mounted) return;
     setState(() {
       _needsSetup = profile == null;
+      _session = saved;
       _checking = false;
     });
   }
 
-  void _logoutToLogin() {
+  Future<void> _logoutToLogin() async {
+    await AuthService.clearSession();
+    await CloudSyncService.signOut();
+    if (!mounted) return;
     setState(() {
       _session = null;
       _needsSetup = false;
@@ -96,7 +110,9 @@ class _QalunaRootRouterState extends State<_QalunaRootRouter> {
     if (_needsSetup) {
       return SetupWizardScreen(
         repo: widget.repo,
-        onCompleted: (session) {
+        onCompleted: (session) async {
+          await AuthService.saveSessionJson(session.toJson());
+          if (!mounted) return;
           setState(() {
             _session = session;
             _needsSetup = false;

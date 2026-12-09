@@ -229,9 +229,10 @@ class _UstadzShellState extends State<UstadzShell> {
       body: Column(
         children: [
           QalunaHeader(
-            title: namaTpq,
-            subtitle: 'QALUNA • ${widget.initialUstadzNama ?? "Ustadz Penyimak"}',
-            roleLabel: 'Keluar / Ganti Akun',
+            title: 'Ustadz • ${widget.initialUstadzNama ?? "Penyimak"}',
+            subtitle: 'Kode Lembaga: ${(_profile?['kode_tpq'] as String?) ?? 'LOKAL'} • QALUNA',
+            institutionBadge: namaTpq,
+            roleLabel: 'Keluar',
             onSwitchRole: widget.onSwitchRole,
             actions: [
               IconButton(
@@ -240,7 +241,7 @@ class _UstadzShellState extends State<UstadzShell> {
               ),
             ],
           ),
-          Expanded(
+          QalunaOverlapBody(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : switch (_tab) {

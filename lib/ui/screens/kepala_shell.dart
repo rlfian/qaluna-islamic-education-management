@@ -158,9 +158,10 @@ class _KepalaShellState extends State<KepalaShell> {
       body: Column(
         children: [
           QalunaHeader(
-            title: namaTpq,
-            subtitle: 'QALUNA • Kepala & Bendahara TPQ',
-            roleLabel: 'Keluar / Ganti Akun',
+            title: 'Assalamu\'alaikum, ${(_profile?['nama_kepala_tpq'] as String?)?.isNotEmpty == true ? _profile!['nama_kepala_tpq'] : 'Kepala TPQ'}',
+            subtitle: 'Kode Lembaga: ${(_profile?['kode_tpq'] as String?) ?? 'LOKAL'} • QALUNA',
+            institutionBadge: namaTpq,
+            roleLabel: 'Keluar',
             onSwitchRole: widget.onSwitchRole,
             actions: [
               IconButton(
@@ -170,7 +171,7 @@ class _KepalaShellState extends State<KepalaShell> {
               ),
             ],
           ),
-          Expanded(
+          QalunaOverlapBody(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : switch (_tab) {
@@ -183,16 +184,67 @@ class _KepalaShellState extends State<KepalaShell> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Beranda'),
-          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Santri'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Infaq'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Kas'),
-          NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Jadwal'),
+      bottomNavigationBar: QalunaFigcraftBottomBar(
+        currentIndex: _tab == 0 ? 0 : (_tab == 3 ? 2 : (_tab == 4 ? 3 : 1)),
+        onTap: (i) {
+          setState(() {
+            _tab = switch (i) {
+              0 => 0,
+              1 => 1,
+              2 => 3,
+              _ => 4,
+            };
+          });
+        },
+        onCenterFabTap: () => _showQuickFabActions(),
+        items: const [
+          (icon: Icons.home_outlined, label: 'Beranda'),
+          (icon: Icons.people_outline, label: 'Santri'),
+          (icon: Icons.account_balance_wallet_outlined, label: 'Catat Kas'),
+          (icon: Icons.shield_outlined, label: 'Cadangan'),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showQuickFabActions() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Tambah & Aksi Cepat', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: const Icon(Icons.person_add, color: TPQTokens.brandGreenText),
+                title: const Text('Tambah Anak / Santri Baru'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showD2FormSantri();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.receipt_long, color: TPQTokens.brandInfoBlue),
+                title: const Text('Tagihan Infaq & Cek Transfer'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _tab = 2);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_balance_wallet, color: TPQTokens.brandAmberText),
+                title: const Text('Catat Pemasukan / Belanja Kas'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showD4CatatKas();
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -308,43 +360,43 @@ class _KepalaShellState extends State<KepalaShell> {
                   ),
                 )),
           ],
-          const SizedBox(height: 18),
-          const Text('Aksi Cepat Pengurus', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 16),
+          const Text('Menu Utama Pengurus', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () => _showD2FormSantri(),
-                icon: const Icon(Icons.person_add),
-                label: const Text('Tambah Santri'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final count = await widget.repo.generateTagihanBulanan(TpqRepository.currentMonthYm());
-                  await _refresh();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('$count tagihan infaq bulan ini dibuat')),
-                  );
-                },
-                icon: const Icon(Icons.receipt),
-                label: const Text('Buat Tagihan Bulan Ini'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await widget.repo.markHariLiburGlobal(TpqRepository.todayYmd());
-                  await _refresh();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Hari ini ditandai Hari Libur TPQ')),
-                  );
-                },
-                icon: const Icon(Icons.event_busy),
-                label: const Text('Tandai Hari Ini Libur TPQ'),
-              ),
-            ],
+          FigcraftMenuRow(
+            title: 'Data Anak & Guru',
+            subtitle: 'Tambah santri, atur PIN guru & impor CSV',
+            icon: Icons.people_outline,
+            iconBg: TPQTokens.surfaceSoftBlue,
+            iconFg: TPQTokens.brandInfoBlue,
+            onTap: () => setState(() => _tab = 1),
+          ),
+          const SizedBox(height: 8),
+          FigcraftMenuRow(
+            title: 'Tagihan Infaq & Transfer',
+            subtitle: 'Pengingat WA, QRIS & tandai lunas 1 ketuk',
+            icon: Icons.payments_outlined,
+            iconBg: TPQTokens.surfaceSoftEmerald,
+            iconFg: TPQTokens.brandGreenText,
+            onTap: () => setState(() => _tab = 2),
+          ),
+          const SizedBox(height: 8),
+          FigcraftMenuRow(
+            title: 'Buku Uang Kas TPQ',
+            subtitle: 'Catat pemasukan & belanja operasional TPQ',
+            icon: Icons.menu_book_outlined,
+            iconBg: TPQTokens.surfaceSoftGold,
+            iconFg: TPQTokens.brandAmberText,
+            onTap: () => setState(() => _tab = 3),
+          ),
+          const SizedBox(height: 8),
+          FigcraftMenuRow(
+            title: 'Jadwal, Libur & Upload QRIS',
+            subtitle: 'Atur libur, unggah gambar QRIS & cadangan',
+            icon: Icons.calendar_month_outlined,
+            iconBg: TPQTokens.surfaceSoftBlue,
+            iconFg: TPQTokens.brandEmeraldDeep,
+            onTap: () => setState(() => _tab = 4),
           ),
         ],
       ),
@@ -1662,16 +1714,53 @@ class _KepalaShellState extends State<KepalaShell> {
     final qrisPayloadCtrl = TextEditingController(text: _profile?['qris_static_payload'] as String? ?? '');
     final gasUrlCtrl = TextEditingController(text: _profile?['rapor_apps_script_url'] as String? ?? '');
     String? ttdPath = _profile?['ttd_image_path'] as String?;
+    String? qrisImgPath = _profile?['qris_image_path'] as String?;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDState) => AlertDialog(
-          title: const Text('Pengaturan QRIS, TTD & Rapor Web'),
+          title: const Text('Pengaturan QRIS Statis, TTD & Rapor'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text(
+                  'Unggah Gambar QRIS Statis (Bebas Bank / E-Wallet Manapun)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                if (qrisImgPath != null && File(qrisImgPath!).existsSync())
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.file(
+                        File(qrisImgPath!),
+                        height: 130,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      final files = await FilePicker.pickFiles(type: FileType.image);
+                      if (files.isNotEmpty && files.first.path != null) {
+                        final appDir = await getApplicationDocumentsDirectory();
+                        final dest = File(p.join(appDir.path, 'qris_statis_tpq.png'));
+                        await File(files.first.path!).copy(dest.path);
+                        setDState(() => qrisImgPath = dest.path);
+                      }
+                    },
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: Text(qrisImgPath != null ? 'Ganti Gambar QRIS Statis' : 'Upload Gambar QRIS Statis'),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: qrisPayloadCtrl,
                   maxLines: 2,
@@ -1683,15 +1772,21 @@ class _KepalaShellState extends State<KepalaShell> {
                   decoration: const InputDecoration(labelText: 'URL Web App Google Apps Script (Opsional)'),
                 ),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final files = await FilePicker.pickFiles(type: FileType.image);
-                    if (files.isNotEmpty && files.first.path != null) {
-                      setDState(() => ttdPath = files.first.path);
-                    }
-                  },
-                  icon: const Icon(Icons.draw_outlined),
-                  label: Text(ttdPath != null ? 'TTD Terpilih' : 'Unggah PNG TTD Kepala TPQ'),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final files = await FilePicker.pickFiles(type: FileType.image);
+                      if (files.isNotEmpty && files.first.path != null) {
+                        final appDir = await getApplicationDocumentsDirectory();
+                        final dest = File(p.join(appDir.path, 'ttd_kepala_tpq.png'));
+                        await File(files.first.path!).copy(dest.path);
+                        setDState(() => ttdPath = dest.path);
+                      }
+                    },
+                    icon: const Icon(Icons.draw_outlined),
+                    label: Text(ttdPath != null ? 'TTD Terpilih' : 'Unggah PNG TTD Kepala TPQ'),
+                  ),
                 ),
               ],
             ),
@@ -1709,7 +1804,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   nominalInfaqDefault: (_profile?['nominal_infaq_default'] as int?) ?? 0,
                   qrisMode: (_profile?['qris_mode'] as String?) ?? 'STATIS',
                   qrisStaticPayload: qrisPayloadCtrl.text,
-                  qrisImagePath: _profile?['qris_image_path'] as String?,
+                  qrisImagePath: qrisImgPath,
                   raporAppsScriptUrl: gasUrlCtrl.text,
                   appLockEnabled: ((_profile?['app_lock_enabled'] as int?) ?? 0) == 1,
                 );

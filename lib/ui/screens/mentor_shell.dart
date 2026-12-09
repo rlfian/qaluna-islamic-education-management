@@ -198,12 +198,13 @@ class _MentorShellState extends State<MentorShell> {
       body: Column(
         children: [
           QalunaHeader(
-            title: namaTpq,
-            subtitle: 'QALUNA • Santri Senior / Mentor Sebaya',
-            roleLabel: 'Keluar / Ganti Akun',
+            title: 'Mentor • ${_mentorNamaCtrl.text}',
+            subtitle: 'Kode Lembaga: ${(_profile?['kode_tpq'] as String?) ?? 'LOKAL'} • QALUNA',
+            institutionBadge: namaTpq,
+            roleLabel: 'Keluar',
             onSwitchRole: widget.onSwitchRole,
           ),
-          Expanded(
+          QalunaOverlapBody(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : switch (_tab) {

@@ -64,6 +64,7 @@ class TpqRepository {
   }
 
   Future<void> upsertProfile({
+    String? kodeTpq,
     required String namaTpq,
     String? namaKepalaTpq,
     String? ttdImagePath,
@@ -80,10 +81,16 @@ class TpqRepository {
     String? raporAppsScriptUrl,
     String? raporApiSecret,
   }) async {
+    final existing = await getProfile();
+    final resolvedKode = (kodeTpq != null && kodeTpq.trim().isNotEmpty)
+        ? kodeTpq.trim().toUpperCase()
+        : ((existing?['kode_tpq'] as String?) ??
+            'QAL-${generateSecureToken(4).toUpperCase()}');
     await db.insert(
       'tpq_profile',
       {
         'id': 1,
+        'kode_tpq': resolvedKode,
         'nama_tpq': namaTpq.trim(),
         'nama_kepala_tpq': namaKepalaTpq?.trim(),
         'ttd_image_path': ttdImagePath,
@@ -670,14 +677,31 @@ class TpqRepository {
       final ymd = (row['tanggal_waktu'] as String).substring(0, 10);
       final isTasmi = (row['is_lulus_tasmi'] as int? ?? 0) == 1;
       final kelancaran = row['nilai_kelancaran'] as String;
+      final aMulai = (row['ayat_mulai'] as int?) ?? 1;
+      final aSelesai = (row['ayat_selesai'] as int?) ?? aMulai;
 
       final acc = accMap.putIfAbsent(nomor, () => _SurahProgressAcc(meta));
       acc.terakhirDisetor = ymd;
+
+      if (kelancaran != 'ULANG') {
+        final start = aMulai.clamp(1, meta.jumlahAyat);
+        final end = aSelesai.clamp(start, meta.jumlahAyat);
+        for (var ay = start; ay <= end; ay++) {
+          acc.coveredAyat.add(ay);
+        }
+        if (end > acc.maxAyatSelesai) {
+          acc.maxAyatSelesai = end;
+        }
+      }
 
       if (metode == 'TAHFIDZ_BARU') {
         if (isTasmi) {
           acc.statusHafalan = 'LULUS_TASMI';
           acc.tanggalLulus ??= ymd;
+          for (var ay = 1; ay <= meta.jumlahAyat; ay++) {
+            acc.coveredAyat.add(ay);
+          }
+          acc.maxAyatSelesai = meta.jumlahAyat;
           acc.intervalHari = MurajaahService.nextIntervalDays(
             acc.jumlahLulusMurajaah,
             passed: kelancaran != 'ULANG',
@@ -703,6 +727,10 @@ class TpqRepository {
         if (isTasmi && acc.statusHafalan != 'LULUS_TASMI') {
           acc.statusHafalan = 'LULUS_TASMI';
           acc.tanggalLulus ??= ymd;
+          for (var ay = 1; ay <= meta.jumlahAyat; ay++) {
+            acc.coveredAyat.add(ay);
+          }
+          acc.maxAyatSelesai = meta.jumlahAyat;
         }
         if (acc.statusHafalan == 'LULUS_TASMI') {
           acc.jadwalMurajaahBerikutnya = MurajaahService.computeNextDueDateIso(
@@ -715,11 +743,20 @@ class TpqRepository {
 
     for (final entry in accMap.entries) {
       final acc = entry.value;
+      final achieved = acc.statusHafalan == 'LULUS_TASMI'
+          ? acc.meta.jumlahAyat
+          : acc.coveredAyat.length.clamp(0, acc.meta.jumlahAyat);
+      final rentang = acc.statusHafalan == 'LULUS_TASMI'
+          ? 'Tuntas ${acc.meta.jumlahAyat}/${acc.meta.jumlahAyat} ayat'
+          : 'Ayat 1-${acc.maxAyatSelesai} ($achieved/${acc.meta.jumlahAyat} ayat)';
       await txn.insert('progres_surat', {
         'santri_id': santriId,
         'nomor_surat': acc.meta.nomor,
         'nama_surat': acc.meta.nama,
         'status_hafalan': acc.statusHafalan,
+        'ayat_tercapai': achieved,
+        'jumlah_ayat': acc.meta.jumlahAyat,
+        'ayat_rentang': rentang,
         'tanggal_lulus': acc.tanggalLulus,
         'terakhir_disetor': acc.terakhirDisetor,
         'interval_hari': acc.intervalHari,
@@ -1387,6 +1424,8 @@ class TpqRepository {
 class _SurahProgressAcc {
   final SurahMeta meta;
   String statusHafalan = 'BELUM';
+  final Set<int> coveredAyat = {};
+  int maxAyatSelesai = 0;
   String? tanggalLulus;
   String? terakhirDisetor;
   int intervalHari = 3;

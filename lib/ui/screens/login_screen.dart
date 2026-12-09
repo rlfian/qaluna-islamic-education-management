@@ -1,26 +1,60 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/cloud_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../theme/tpq_tokens.dart';
+import '../widgets/qaluna_widgets.dart';
 
 enum QalunaRole { kepala, ustadz, wali, mentor }
 
 class LoginSession {
   final QalunaRole role;
+  final String? tpqKode;
   final int? ustadzId;
   final String? ustadzNama;
   final int? waliSantriId;
   final String? mentorNama;
+  final String? googleEmail;
 
   const LoginSession({
     required this.role,
+    this.tpqKode,
     this.ustadzId,
     this.ustadzNama,
     this.waliSantriId,
     this.mentorNama,
+    this.googleEmail,
   });
+
+  Map<String, dynamic> toJson() => {
+        'role': role.name,
+        'tpqKode': tpqKode,
+        'ustadzId': ustadzId,
+        'ustadzNama': ustadzNama,
+        'waliSantriId': waliSantriId,
+        'mentorNama': mentorNama,
+        'googleEmail': googleEmail,
+      };
+
+  factory LoginSession.fromJson(Map<String, dynamic> json) {
+    final roleName = json['role'] as String? ?? 'kepala';
+    final role = QalunaRole.values.firstWhere(
+      (r) => r.name == roleName,
+      orElse: () => QalunaRole.kepala,
+    );
+    return LoginSession(
+      role: role,
+      tpqKode: json['tpqKode'] as String?,
+      ustadzId: json['ustadzId'] as int?,
+      ustadzNama: json['ustadzNama'] as String?,
+      waliSantriId: json['waliSantriId'] as int?,
+      mentorNama: json['mentorNama'] as String?,
+      googleEmail: json['googleEmail'] as String?,
+    );
+  }
 }
 
+/// Separate Role Gateway + Dedicated Isolated Login Screens + Persistent Session.
 class LoginScreen extends StatefulWidget {
   final TpqRepository repo;
   final void Function(LoginSession session) onLoggedIn;
@@ -36,7 +70,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  QalunaRole _selectedRole = QalunaRole.kepala;
+  QalunaRole? _chosenPortal;
   bool _loading = true;
   bool _submitting = false;
   String? _errorMsg;
@@ -52,6 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   final _pinCtrl = TextEditingController();
   final _newPinCtrl = TextEditingController();
+  final _kodeTpqCtrl = TextEditingController();
   final _mentorNamaCtrl = TextEditingController();
   final _santriSearchCtrl = TextEditingController();
 
@@ -65,6 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _pinCtrl.dispose();
     _newPinCtrl.dispose();
+    _kodeTpqCtrl.dispose();
     _mentorNamaCtrl.dispose();
     _santriSearchCtrl.dispose();
     super.dispose();
@@ -87,9 +123,48 @@ class _LoginScreenState extends State<LoginScreen> {
         _hasMentorCode = hasMCode;
         _selectedUstadzId = ustadz.isNotEmpty ? ustadz.first['id'] as int : null;
         _selectedSantriId = santri.isNotEmpty ? santri.first['id'] as int : null;
+        _kodeTpqCtrl.text = (profile?['kode_tpq'] as String?) ?? '';
       });
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _completeLogin(LoginSession session) async {
+    await AuthService.saveSessionJson(session.toJson());
+    if (mounted) widget.onLoggedIn(session);
+  }
+
+  Future<void> _handleGoogleAutoLogin() async {
+    setState(() {
+      _errorMsg = null;
+      _submitting = true;
+    });
+    try {
+      final user = await CloudSyncService.signInWithGoogle();
+      if (user == null) return;
+      final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
+      if (memberships.length == 1) {
+        final m = memberships.first;
+        final role = QalunaRole.values.firstWhere(
+          (r) => r.name == m.role,
+          orElse: () => QalunaRole.wali,
+        );
+        await _completeLogin(LoginSession(
+          role: role,
+          tpqKode: m.kodeTpq,
+          googleEmail: user.email,
+        ));
+        return;
+      }
+      if (memberships.isEmpty && mounted) {
+        setState(() => _errorMsg =
+            'Akun ${user.email} belum terdaftar di TPQ Cloud. Pilih portal peran di bawah atau masukkan Kode TPQ.');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _errorMsg = e.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -99,6 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
     });
     try {
+      final kode = _profile?['kode_tpq'] as String?;
       if (!_hasKepalaPin) {
         final newPin = _newPinCtrl.text.trim();
         if (newPin.length < 4 || newPin.length > 6) {
@@ -106,16 +182,14 @@ class _LoginScreenState extends State<LoginScreen> {
           return;
         }
         await AuthService.setKepalaPin(newPin);
-        if (mounted) {
-          widget.onLoggedIn(const LoginSession(role: QalunaRole.kepala));
-        }
+        await _completeLogin(LoginSession(role: QalunaRole.kepala, tpqKode: kode));
         return;
       }
 
       if (useBiometric) {
         final ok = await AuthService.authenticateWithBiometrics();
-        if (ok && mounted) {
-          widget.onLoggedIn(const LoginSession(role: QalunaRole.kepala));
+        if (ok) {
+          await _completeLogin(LoginSession(role: QalunaRole.kepala, tpqKode: kode));
           return;
         }
         setState(() => _errorMsg = 'Autentikasi biometrik dibatalkan atau gagal.');
@@ -132,9 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _errorMsg = 'PIN Kepala TPQ salah. Silakan periksa kembali.');
         return;
       }
-      if (mounted) {
-        widget.onLoggedIn(const LoginSession(role: QalunaRole.kepala));
-      }
+      await _completeLogin(LoginSession(role: QalunaRole.kepala, tpqKode: kode));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -161,24 +233,22 @@ class _LoginScreenState extends State<LoginScreen> {
       final ok = hasOwnPin
           ? await AuthService.verifyUstadzPin(uuid, pin)
           : await AuthService.verifyKepalaPin(pin);
-
       if (!ok) {
         setState(() => _errorMsg = 'PIN Ustadz tidak cocok.');
         return;
       }
-      if (mounted) {
-        widget.onLoggedIn(LoginSession(
-          role: QalunaRole.ustadz,
-          ustadzId: ustadz['id'] as int,
-          ustadzNama: ustadz['nama'] as String,
-        ));
-      }
+      await _completeLogin(LoginSession(
+        role: QalunaRole.ustadz,
+        tpqKode: _profile?['kode_tpq'] as String?,
+        ustadzId: ustadz['id'] as int,
+        ustadzNama: ustadz['nama'] as String,
+      ));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
-  void _loginWali() {
+  Future<void> _loginWali() async {
     if (_selectedSantriId == null) {
       setState(() => _errorMsg = 'Belum ada data santri terdaftar.');
       return;
@@ -186,7 +256,6 @@ class _LoginScreenState extends State<LoginScreen> {
     final s = _santriList.firstWhere((e) => e['id'] == _selectedSantriId);
     final wa = (s['no_wa_wali'] as String?) ?? '';
     final pinRapor = (s['pin_rapor'] as String?) ?? '';
-
     if (pinRapor.isEmpty && wa.length < 4) {
       setState(() => _errorMsg =
           'Nomor WA/PIN Rapor untuk ${s['nama']} belum diatur oleh pengurus TPQ.');
@@ -207,8 +276,9 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    widget.onLoggedIn(LoginSession(
+    await _completeLogin(LoginSession(
       role: QalunaRole.wali,
+      tpqKode: _profile?['kode_tpq'] as String?,
       waliSantriId: s['id'] as int,
     ));
   }
@@ -233,9 +303,11 @@ class _LoginScreenState extends State<LoginScreen> {
           return;
         }
       }
-      if (mounted) {
-        widget.onLoggedIn(LoginSession(role: QalunaRole.mentor, mentorNama: nama));
-      }
+      await _completeLogin(LoginSession(
+        role: QalunaRole.mentor,
+        tpqKode: _profile?['kode_tpq'] as String?,
+        mentorNama: nama,
+      ));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -244,6 +316,170 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final namaTpq = (_profile?['nama_tpq'] as String?) ?? 'TPQ Digital';
+    final kodeTpq = (_profile?['kode_tpq'] as String?) ?? 'LOKAL';
+
+    return Scaffold(
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                QalunaHeader(
+                  title: namaTpq,
+                  subtitle: _chosenPortal == null
+                      ? 'QALUNA • Kode Lembaga: $kodeTpq'
+                      : 'Masuk Portal ${_roleTitle(_chosenPortal!)}',
+                  roleLabel: _chosenPortal == null ? 'Gerbang Masuk' : '← Ganti Portal',
+                  roleIcon: _chosenPortal == null ? Icons.verified_user_outlined : Icons.arrow_back,
+                  onSwitchRole: _chosenPortal == null
+                      ? null
+                      : () => setState(() {
+                            _chosenPortal = null;
+                            _errorMsg = null;
+                            _pinCtrl.clear();
+                          }),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: _chosenPortal == null
+                        ? _buildRoleGateway()
+                        : _buildDedicatedRoleLogin(),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  String _roleTitle(QalunaRole r) => switch (r) {
+        QalunaRole.kepala => 'Kepala / Bendahara TPQ',
+        QalunaRole.ustadz => 'Ustadz / Ustadzah',
+        QalunaRole.wali => 'Wali Santri / Orang Tua',
+        QalunaRole.mentor => 'Santri Senior (Pembantu)',
+      };
+
+  Widget _buildRoleGateway() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_errorMsg != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: FriendlyErrorBanner(title: 'Info Login', message: _errorMsg!),
+          ),
+        if (CloudSyncService.isConfigured) ...[
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _submitting ? null : _handleGoogleAutoLogin,
+              icon: const Icon(Icons.g_mobiledata, size: 28),
+              label: const Text('Masuk Otomatis dengan Akun Google'),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        const Text(
+          'Pilih Portal Akun Anda',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Setiap peran memiliki halaman login, sesi tersimpan, dan fitur terpisah.',
+          style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
+        ),
+        const SizedBox(height: 14),
+        _portalCard(
+          role: QalunaRole.kepala,
+          title: 'Kepala / Admin / Bendahara',
+          subtitle: 'Beranda lembaga, data santri & guru, infaq, kas, jadwal & cadangan',
+          icon: Icons.admin_panel_settings_outlined,
+          bg: TPQTokens.surfaceSoftEmerald,
+          fg: TPQTokens.brandGreenText,
+        ),
+        const SizedBox(height: 10),
+        _portalCard(
+          role: QalunaRole.ustadz,
+          title: 'Ustadz / Ustadzah Penyimak',
+          subtitle: 'Absen cepat, catat mengaji 1 tangan, periksa pembantu & murajaah',
+          icon: Icons.menu_book_outlined,
+          bg: TPQTokens.surfaceSoftBlue,
+          fg: TPQTokens.brandInfoBlue,
+        ),
+        const SizedBox(height: 10),
+        _portalCard(
+          role: QalunaRole.wali,
+          title: 'Wali Santri / Orang Tua',
+          subtitle: 'Rapor harian, progres per ayat Juz 30/114 surat, piagam & bayar QRIS',
+          icon: Icons.family_restroom_outlined,
+          bg: TPQTokens.surfaceSoftGold,
+          fg: TPQTokens.brandAmberText,
+        ),
+        const SizedBox(height: 10),
+        _portalCard(
+          role: QalunaRole.mentor,
+          title: 'Santri Senior / Mentor Sebaya',
+          subtitle: 'Simak bacaan dasar adik kelas & kirim draf tervalidasi ke Ustadz',
+          icon: Icons.school_outlined,
+          bg: TPQTokens.surfaceSoftGray,
+          fg: TPQTokens.brandEmeraldDeep,
+        ),
+      ],
+    );
+  }
+
+  Widget _portalCard({
+    required QalunaRole role,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color bg,
+    required Color fg,
+  }) {
+    return InkWell(
+      onTap: () => setState(() {
+        _chosenPortal = role;
+        _errorMsg = null;
+        _pinCtrl.clear();
+      }),
+      borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: TPQTokens.surfaceCard,
+          borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+          border: Border.all(color: TPQTokens.borderCard),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: fg),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: const TextStyle(fontSize: 12, color: TPQTokens.textMuted)),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios, size: 16, color: TPQTokens.brandEmeraldDeep),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDedicatedRoleLogin() {
+    final role = _chosenPortal!;
     final filteredSantri = _santriSearchCtrl.text.trim().isEmpty
         ? _santriList
         : _santriList
@@ -252,335 +488,200 @@ class _LoginScreenState extends State<LoginScreen> {
                 .contains(_santriSearchCtrl.text.trim().toLowerCase()))
             .toList();
 
-    return Scaffold(
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: TPQTokens.brandEmeraldDeep,
-                        borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'QALUNA',
-                            style: TextStyle(
-                              color: TPQTokens.brandGoldFab,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            namaTpq,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Islamic Education Management System • Masuk Sesuai Peran',
-                            style: TextStyle(color: TPQTokens.textOnHeaderSub, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Pilih Peran Masuk',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Kepala / Bendahara'),
-                          selected: _selectedRole == QalunaRole.kepala,
-                          onSelected: (_) => setState(() {
-                            _selectedRole = QalunaRole.kepala;
-                            _errorMsg = null;
-                            _pinCtrl.clear();
-                          }),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Ustadz Penyimak'),
-                          selected: _selectedRole == QalunaRole.ustadz,
-                          onSelected: (_) => setState(() {
-                            _selectedRole = QalunaRole.ustadz;
-                            _errorMsg = null;
-                            _pinCtrl.clear();
-                          }),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Wali Santri'),
-                          selected: _selectedRole == QalunaRole.wali,
-                          onSelected: (_) => setState(() {
-                            _selectedRole = QalunaRole.wali;
-                            _errorMsg = null;
-                            _pinCtrl.clear();
-                          }),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Santri Senior'),
-                          selected: _selectedRole == QalunaRole.mentor,
-                          onSelected: (_) => setState(() {
-                            _selectedRole = QalunaRole.mentor;
-                            _errorMsg = null;
-                            _pinCtrl.clear();
-                          }),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_errorMsg != null) ...[
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(10),
-                                margin: const EdgeInsets.only(bottom: 12),
-                                decoration: BoxDecoration(
-                                  color: TPQTokens.surfaceSoftCoral,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  _errorMsg!,
-                                  style: const TextStyle(
-                                    color: TPQTokens.brandCoralText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (_selectedRole == QalunaRole.kepala) ...[
-                              Text(
-                                _hasKepalaPin
-                                    ? 'Masuk Akun Kepala / Admin TPQ'
-                                    : 'Atur PIN Kepala TPQ (Pasca-Pemulihan)',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 10),
-                              if (_hasKepalaPin) ...[
-                                TextField(
-                                  controller: _pinCtrl,
-                                  keyboardType: TextInputType.number,
-                                  obscureText: true,
-                                  maxLength: 6,
-                                  decoration: const InputDecoration(
-                                    labelText: 'PIN Kepala TPQ (4-6 digit)',
-                                    prefixIcon: Icon(Icons.lock_outline),
-                                  ),
-                                  onSubmitted: (_) => _loginKepala(),
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _submitting ? null : () => _loginKepala(),
-                                    icon: const Icon(Icons.login),
-                                    label: const Text('Masuk sebagai Kepala TPQ'),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _submitting
-                                        ? null
-                                        : () => _loginKepala(useBiometric: true),
-                                    icon: const Icon(Icons.fingerprint),
-                                    label: const Text('Masuk dengan Sidik Jari / Biometrik'),
-                                  ),
-                                ),
-                              ] else ...[
-                                TextField(
-                                  controller: _newPinCtrl,
-                                  keyboardType: TextInputType.number,
-                                  obscureText: true,
-                                  maxLength: 6,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Buat PIN Kepala Baru (4-6 digit)',
-                                    prefixIcon: Icon(Icons.lock_reset),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: _submitting ? null : () => _loginKepala(),
-                                    child: const Text('Simpan PIN & Masuk'),
-                                  ),
-                                ),
-                              ],
-                            ] else if (_selectedRole == QalunaRole.ustadz) ...[
-                              const Text(
-                                'Masuk Akun Ustadz / Ustadzah',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 10),
-                              if (_ustadzList.isEmpty)
-                                const Text(
-                                  'Belum ada Ustadz aktif. Silakan masuk sebagai Kepala TPQ untuk menambahkan Ustadz.',
-                                  style: TextStyle(color: TPQTokens.textMuted),
-                                )
-                              else ...[
-                                DropdownButtonFormField<int>(
-                                  initialValue: _selectedUstadzId,
-                                  decoration: const InputDecoration(labelText: 'Pilih Nama Ustadz'),
-                                  items: _ustadzList
-                                      .map((u) => DropdownMenuItem(
-                                            value: u['id'] as int,
-                                            child: Text(u['nama'] as String),
-                                          ))
-                                      .toList(),
-                                  onChanged: (v) => setState(() => _selectedUstadzId = v),
-                                ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: _pinCtrl,
-                                  keyboardType: TextInputType.number,
-                                  obscureText: true,
-                                  maxLength: 6,
-                                  decoration: const InputDecoration(
-                                    labelText: 'PIN Ustadz (atau PIN Kepala jika belum diset)',
-                                    prefixIcon: Icon(Icons.lock_outline),
-                                  ),
-                                  onSubmitted: (_) => _loginUstadz(),
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _submitting ? null : _loginUstadz,
-                                    icon: const Icon(Icons.login),
-                                    label: const Text('Masuk sebagai Ustadz'),
-                                  ),
-                                ),
-                              ],
-                            ] else if (_selectedRole == QalunaRole.wali) ...[
-                              const Text(
-                                'Masuk Portal Wali Santri',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 10),
-                              if (_santriList.isEmpty)
-                                const Text(
-                                  'Belum ada santri aktif terdaftar.',
-                                  style: TextStyle(color: TPQTokens.textMuted),
-                                )
-                              else ...[
-                                TextField(
-                                  controller: _santriSearchCtrl,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Cari Nama Santri',
-                                    prefixIcon: Icon(Icons.search),
-                                  ),
-                                  onChanged: (_) {
-                                    setState(() {
-                                      if (filteredSantri.isNotEmpty &&
-                                          !filteredSantri.any((s) => s['id'] == _selectedSantriId)) {
-                                        _selectedSantriId = filteredSantri.first['id'] as int;
-                                      }
-                                    });
-                                  },
-                                ),
-                                const SizedBox(height: 10),
-                                if (filteredSantri.isNotEmpty)
-                                  DropdownButtonFormField<int>(
-                                    initialValue: filteredSantri.any((s) => s['id'] == _selectedSantriId)
-                                        ? _selectedSantriId
-                                        : filteredSantri.first['id'] as int,
-                                    decoration: const InputDecoration(labelText: 'Pilih Santri'),
-                                    items: filteredSantri
-                                        .map((s) => DropdownMenuItem(
-                                              value: s['id'] as int,
-                                              child: Text('${s['nama']} (${s['nama_wali']})'),
-                                            ))
-                                        .toList(),
-                                    onChanged: (v) => setState(() => _selectedSantriId = v),
-                                  ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: _pinCtrl,
-                                  keyboardType: TextInputType.number,
-                                  obscureText: true,
-                                  maxLength: 4,
-                                  decoration: const InputDecoration(
-                                    labelText: '4 Angka Terakhir No. WA Wali / PIN Rapor',
-                                    prefixIcon: Icon(Icons.verified_user_outlined),
-                                  ),
-                                  onSubmitted: (_) => _loginWali(),
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _loginWali,
-                                    icon: const Icon(Icons.login),
-                                    label: const Text('Buka Rapor Anak'),
-                                  ),
-                                ),
-                              ],
-                            ] else ...[
-                              const Text(
-                                'Masuk Akun Santri Senior (Pembantu)',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 10),
-                              TextField(
-                                controller: _mentorNamaCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Nama Kakak Pembantu',
-                                  prefixIcon: Icon(Icons.person_outline),
-                                ),
-                              ),
-                              if (_hasMentorCode) ...[
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: _pinCtrl,
-                                  obscureText: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Kode Akses Pembantu',
-                                    prefixIcon: Icon(Icons.key_outlined),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: _submitting ? null : _loginMentor,
-                                  icon: const Icon(Icons.login),
-                                  label: const Text('Masuk sebagai Pembantu'),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_errorMsg != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: FriendlyErrorBanner(title: 'Gagal Masuk', message: _errorMsg!),
+              ),
+            if (role == QalunaRole.kepala) ...[
+              Text(
+                _hasKepalaPin
+                    ? 'Login Kepala / Admin TPQ'
+                    : 'Buat PIN Kepala TPQ (Pasca-Pemulihan)',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              if (_hasKepalaPin) ...[
+                TextField(
+                  controller: _pinCtrl,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Kepala TPQ (4-6 digit)',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                  onSubmitted: (_) => _loginKepala(),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _submitting ? null : () => _loginKepala(),
+                    icon: const Icon(Icons.login),
+                    label: const Text('Masuk sebagai Kepala TPQ'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _submitting ? null : () => _loginKepala(useBiometric: true),
+                    icon: const Icon(Icons.fingerprint),
+                    label: const Text('Masuk dengan Sidik Jari / Biometrik'),
+                  ),
+                ),
+              ] else ...[
+                TextField(
+                  controller: _newPinCtrl,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Buat PIN Kepala Baru (4-6 digit)',
+                    prefixIcon: Icon(Icons.lock_reset),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _submitting ? null : () => _loginKepala(),
+                    child: const Text('Simpan PIN & Masuk'),
+                  ),
+                ),
+              ],
+            ] else if (role == QalunaRole.ustadz) ...[
+              const Text('Login Ustadz / Ustadzah', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              if (_ustadzList.isEmpty)
+                const Text('Belum ada Ustadz aktif. Tambahkan dari akun Kepala TPQ.')
+              else ...[
+                DropdownButtonFormField<int>(
+                  initialValue: _selectedUstadzId,
+                  decoration: const InputDecoration(labelText: 'Pilih Nama Pengajar'),
+                  items: _ustadzList
+                      .map((u) => DropdownMenuItem(value: u['id'] as int, child: Text(u['nama'] as String)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _selectedUstadzId = v),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _pinCtrl,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Ustadz (atau PIN Kepala jika belum diset)',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                  onSubmitted: (_) => _loginUstadz(),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _submitting ? null : _loginUstadz,
+                    icon: const Icon(Icons.login),
+                    label: const Text('Masuk sebagai Ustadz'),
+                  ),
+                ),
+              ],
+            ] else if (role == QalunaRole.wali) ...[
+              const Text('Login Portal Wali Santri', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              if (_santriList.isEmpty)
+                const Text('Belum ada santri aktif terdaftar.')
+              else ...[
+                TextField(
+                  controller: _santriSearchCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Cari Nama Anak',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (_) => setState(() {
+                    if (filteredSantri.isNotEmpty &&
+                        !filteredSantri.any((s) => s['id'] == _selectedSantriId)) {
+                      _selectedSantriId = filteredSantri.first['id'] as int;
+                    }
+                  }),
+                ),
+                const SizedBox(height: 10),
+                if (filteredSantri.isNotEmpty)
+                  DropdownButtonFormField<int>(
+                    initialValue: filteredSantri.any((s) => s['id'] == _selectedSantriId)
+                        ? _selectedSantriId
+                        : filteredSantri.first['id'] as int,
+                    decoration: const InputDecoration(labelText: 'Pilih Nama Anak'),
+                    items: filteredSantri
+                        .map((s) => DropdownMenuItem(
+                              value: s['id'] as int,
+                              child: Text('${s['nama']} (${s['nama_wali']})'),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setState(() => _selectedSantriId = v),
+                  ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _pinCtrl,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 4,
+                  decoration: const InputDecoration(
+                    labelText: '4 Angka Terakhir No. WA Wali / PIN Rapor',
+                    prefixIcon: Icon(Icons.verified_user_outlined),
+                  ),
+                  onSubmitted: (_) => _loginWali(),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _loginWali,
+                    icon: const Icon(Icons.login),
+                    label: const Text('Masuk ke Rapor Anak'),
+                  ),
+                ),
+              ],
+            ] else ...[
+              const Text('Login Santri Senior (Pembantu)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _mentorNamaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Kakak Pembantu',
+                  prefixIcon: Icon(Icons.person_outline),
                 ),
               ),
+              if (_hasMentorCode) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _pinCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Kode Akses Pembantu',
+                    prefixIcon: Icon(Icons.key_outlined),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting ? null : _loginMentor,
+                  icon: const Icon(Icons.login),
+                  label: const Text('Masuk sebagai Pembantu'),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

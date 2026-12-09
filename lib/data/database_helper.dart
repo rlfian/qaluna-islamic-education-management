@@ -2,7 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 class DatabaseHelper {
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String dbFileName = 'qaluna_tpq.db';
 
   DatabaseHelper._();
@@ -22,6 +22,22 @@ class DatabaseHelper {
       },
       onCreate: (db, version) async {
         await createSchema(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _safeAddColumn(db, 'tpq_profile', 'kode_tpq TEXT');
+          await _safeAddColumn(
+            db,
+            'progres_surat',
+            'ayat_tercapai INTEGER NOT NULL DEFAULT 0',
+          );
+          await _safeAddColumn(
+            db,
+            'progres_surat',
+            'jumlah_ayat INTEGER NOT NULL DEFAULT 0',
+          );
+          await _safeAddColumn(db, 'progres_surat', 'ayat_rentang TEXT');
+        }
       },
     );
     return _db!;
@@ -43,10 +59,21 @@ class DatabaseHelper {
     );
   }
 
+  static Future<void> _safeAddColumn(
+    Database db,
+    String table,
+    String columnDef,
+  ) async {
+    try {
+      await db.execute('ALTER TABLE $table ADD COLUMN $columnDef;');
+    } catch (_) {}
+  }
+
   static Future<void> createSchema(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE tpq_profile (
         id INTEGER PRIMARY KEY CHECK (id = 1),
+        kode_tpq TEXT,
         nama_tpq TEXT NOT NULL,
         nama_kepala_tpq TEXT,
         ttd_image_path TEXT,
@@ -137,6 +164,9 @@ class DatabaseHelper {
         nomor_surat INTEGER NOT NULL,
         nama_surat TEXT NOT NULL,
         status_hafalan TEXT NOT NULL DEFAULT 'BELUM',
+        ayat_tercapai INTEGER NOT NULL DEFAULT 0,
+        jumlah_ayat INTEGER NOT NULL DEFAULT 0,
+        ayat_rentang TEXT,
         tanggal_lulus TEXT,
         terakhir_disetor TEXT,
         interval_hari INTEGER NOT NULL DEFAULT 3,

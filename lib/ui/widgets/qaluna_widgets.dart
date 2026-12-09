@@ -2,10 +2,29 @@ import 'package:flutter/material.dart';
 import '../../data/surah_lookup.dart';
 import '../../theme/tpq_tokens.dart';
 
+class _DiagonalEmeraldPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = TPQTokens.brandEmeraldDark.withValues(alpha: 0.45);
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width * 0.58, 0)
+      ..lineTo(size.width * 0.25, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class QalunaHeader extends StatelessWidget {
   final String title;
   final String subtitle;
   final String roleLabel;
+  final IconData roleIcon;
+  final String? institutionBadge;
   final VoidCallback? onSwitchRole;
   final List<Widget> actions;
 
@@ -14,6 +33,8 @@ class QalunaHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.roleLabel,
+    this.roleIcon = Icons.logout,
+    this.institutionBadge,
     this.onSwitchRole,
     this.actions = const [],
   });
@@ -22,75 +43,222 @@ class QalunaHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.only(
-        top: MediaQuery.of(context).padding.top + 12,
-        left: 16,
-        right: 16,
-        bottom: 16,
-      ),
       decoration: const BoxDecoration(
-        color: TPQTokens.brandEmeraldDeep,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [TPQTokens.brandEmeraldDeep, TPQTokens.brandEmeraldMid],
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: CustomPaint(
+        painter: _DiagonalEmeraldPainter(),
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: MediaQuery.of(context).padding.top + 12,
+            left: 18,
+            right: 18,
+            bottom: 24,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InkWell(
-                onTap: onSwitchRole,
-                borderRadius: BorderRadius.circular(TPQTokens.radiusPill),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: TPQTokens.surfaceOnHeaderPill,
-                    borderRadius: BorderRadius.circular(TPQTokens.radiusPill),
-                  ),
-                  child: Row(
+              Row(
+                children: [
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.swap_horiz, size: 16, color: TPQTokens.brandGoldFab),
+                      const Icon(Icons.verified, size: 16, color: TPQTokens.brandGoldFab),
                       const SizedBox(width: 6),
                       Text(
-                        roleLabel,
+                        (institutionBadge ?? 'QALUNA').toUpperCase(),
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: TPQTokens.brandGoldFab,
                           fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ],
                   ),
+                  const Spacer(),
+                  ...actions,
+                  InkWell(
+                    onTap: onSwitchRole,
+                    borderRadius: BorderRadius.circular(TPQTokens.radiusPill),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: TPQTokens.surfaceOnHeaderPill,
+                        borderRadius: BorderRadius.circular(TPQTokens.radiusPill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(roleIcon, size: 15, color: TPQTokens.brandGoldFab),
+                          const SizedBox(width: 5),
+                          Text(
+                            roleLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              const Spacer(),
-              ...actions,
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: TPQTokens.textOnHeaderSub,
+                  fontSize: 12.5,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              color: TPQTokens.textOnHeaderSub,
-              fontSize: 13,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
+/// Curved overlapping white body matching FigCraft `cornerRadius: [28, 28, 0, 0]`.
+class QalunaOverlapBody extends StatelessWidget {
+  final Widget child;
+  const QalunaOverlapBody({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Transform.translate(
+        offset: const Offset(0, -14),
+        child: Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: TPQTokens.surfaceScreen,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// FigCraft Emerald Bottom Navigation Bar with center Gold '+' FAB.
+class QalunaFigcraftBottomBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+  final VoidCallback onCenterFabTap;
+  final List<({IconData icon, String label})> items;
+
+  const QalunaFigcraftBottomBar({
+    super.key,
+    required this.currentIndex,
+    required this.onTap,
+    required this.onCenterFabTap,
+    required this.items,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final leftItems = items.sublist(0, (items.length / 2).ceil());
+    final rightItems = items.sublist((items.length / 2).ceil());
+
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: [
+        Container(
+          padding: EdgeInsets.only(
+            top: 8,
+            bottom: MediaQuery.of(context).padding.bottom + 8,
+            left: 8,
+            right: 8,
+          ),
+          decoration: const BoxDecoration(
+            color: TPQTokens.brandEmeraldDeep,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Row(
+            children: [
+              ...leftItems.asMap().entries.map(
+                    (e) => Expanded(child: _navItem(e.key, e.value)),
+                  ),
+              const SizedBox(width: 60),
+              ...rightItems.asMap().entries.map(
+                    (e) => Expanded(child: _navItem(leftItems.length + e.key, e.value)),
+                  ),
+            ],
+          ),
+        ),
+        Positioned(
+          top: -22,
+          child: Material(
+            color: TPQTokens.brandGoldFab,
+            shape: const CircleBorder(),
+            elevation: 4,
+            child: InkWell(
+              onTap: onCenterFabTap,
+              customBorder: const CircleBorder(),
+              child: const SizedBox(
+                width: 54,
+                height: 54,
+                child: Icon(Icons.add, color: TPQTokens.textDark, size: 30),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _navItem(int idx, ({IconData icon, String label}) item) {
+    final selected = idx == currentIndex;
+    final color = selected ? TPQTokens.brandGoldFab : Colors.white.withValues(alpha: 0.78);
+    return InkWell(
+      onTap: () => onTap(idx),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(item.icon, color: color, size: 22),
+            const SizedBox(height: 2),
+            Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// FigCraft KPI Card with colored status pill inside.
 class KpiCard extends StatelessWidget {
   final String label;
   final String value;
@@ -106,8 +274,8 @@ class KpiCard extends StatelessWidget {
     required this.value,
     required this.icon,
     this.badge,
-    this.bgColor = TPQTokens.surfaceCard,
-    this.accentColor = TPQTokens.brandEmeraldDeep,
+    this.bgColor = TPQTokens.surfaceSoftEmerald,
+    this.accentColor = TPQTokens.brandGreenText,
     this.onTap,
   });
 
@@ -117,9 +285,9 @@ class KpiCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: bgColor,
+          color: TPQTokens.surfaceCard,
           borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
           border: Border.all(color: TPQTokens.borderCard),
         ),
@@ -128,16 +296,43 @@ class KpiCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: accentColor),
-                const Spacer(),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(TPQTokens.radiusChip),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: TPQTokens.textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
+                  ),
+                ),
+                Icon(icon, size: 16, color: accentColor),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(TPQTokens.radiusChip),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Text(
+                      value,
+                      style: TextStyle(
+                        color: accentColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (badge != null)
+                    Text(
                       badge!,
                       style: TextStyle(
                         color: accentColor,
@@ -145,27 +340,79 @@ class KpiCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class FigcraftMenuRow extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconFg;
+  final VoidCallback onTap;
+
+  const FigcraftMenuRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.iconBg,
+    required this.iconFg,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: TPQTokens.surfaceCard,
+          borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+          border: Border.all(color: TPQTokens.borderCard),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: iconBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconFg, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: TPQTokens.textDark,
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                color: TPQTokens.textDark,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: TPQTokens.textMuted),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: const TextStyle(
-                color: TPQTokens.textMuted,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            const Icon(Icons.arrow_forward, size: 18, color: TPQTokens.brandEmeraldDeep),
           ],
         ),
       ),
