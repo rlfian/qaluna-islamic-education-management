@@ -1,0 +1,62 @@
+# Secrets, Signing Keys & Credentials (NEVER COMMIT)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
+release-keystore*
+.env
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+client_secret*.json
+secrets/
+*.secret
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+doc/api/
+*.g.dart.bak
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/captures/
+android/gradlew
+android/gradlew.bat
+android/gradle/wrapper/gradle-wrapper.jar
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Runtime User Data & Exports
+*.db
+*.sqlite
+*.sqlite3
+*.tpqbak
+*.tpqroster
+*.tpqdraft
+*.m4a
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
