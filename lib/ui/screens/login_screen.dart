@@ -203,6 +203,130 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _showCloudEmailAuthDialog() async {
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    bool isRegister = false;
+    String? dialogErr;
+    bool busy = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDState) => AlertDialog(
+          title: Text(isRegister ? 'Daftar Akun Cloud QALUNA' : 'Masuk Akun Cloud QALUNA'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (dialogErr != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FriendlyErrorBanner(title: 'Info Cloud', message: dialogErr!),
+                  ),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Email Lembaga / Pengurus'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Kata Sandi (min. 6 karakter)'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: busy ? null : () => setDState(() => isRegister = !isRegister),
+                  child: Text(isRegister
+                      ? 'Sudah punya akun? Masuk di sini'
+                      : 'Belum punya akun cloud? Daftar baru'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final email = emailCtrl.text.trim();
+                      final pass = passCtrl.text;
+                      if (email.isEmpty || pass.length < 6) {
+                        setDState(() => dialogErr = 'Isi email valid dan sandi minimal 6 karakter.');
+                        return;
+                      }
+                      setDState(() {
+                        busy = true;
+                        dialogErr = null;
+                      });
+                      try {
+                        if (isRegister) {
+                          final res = await CloudSyncService.signUpWithEmail(
+                            email: email,
+                            password: pass,
+                          );
+                          if (res.session == null) {
+                            setDState(() {
+                              busy = false;
+                              dialogErr =
+                                  'Pendaftaran berhasil! Cek inbox $email untuk verifikasi, lalu masuk kembali.';
+                            });
+                            return;
+                          }
+                        } else {
+                          await CloudSyncService.signInWithEmail(
+                            email: email,
+                            password: pass,
+                          );
+                        }
+                        final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (!mounted) return;
+                        if (memberships.length == 1) {
+                          final m = memberships.first;
+                          if (_profile == null) {
+                            await widget.repo.upsertProfile(
+                              kodeTpq: m.kodeTpq,
+                              namaTpq: m.namaTpq,
+                            );
+                          }
+                          final role = QalunaRole.values.firstWhere(
+                            (r) => r.name == m.role,
+                            orElse: () => QalunaRole.kepala,
+                          );
+                          await _completeLogin(LoginSession(
+                            role: role,
+                            tpqKode: m.kodeTpq,
+                            googleEmail: email,
+                          ));
+                          return;
+                        }
+                        setState(() {
+                          _googleEmailConnected = email;
+                          _errorMsg = memberships.isEmpty
+                              ? 'Cloud Supabase terhubung ($email). Silakan tekan "Daftarkan TPQ Baru" di bawah.'
+                              : 'Cloud terhubung ($email). Pilih portal di bawah.';
+                        });
+                      } catch (e) {
+                        setDState(() {
+                          busy = false;
+                          dialogErr = e.toString().replaceFirst('AuthException(', '').replaceAll(')', '');
+                        });
+                      }
+                    },
+              child: Text(busy ? 'Memproses...' : (isRegister ? 'Daftar' : 'Masuk')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openSetupWizard() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -527,6 +651,21 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+        if (CloudSyncService.isConfigured) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _submitting ? null : _showCloudEmailAuthDialog,
+              icon: const Icon(Icons.cloud_done_outlined, size: 20),
+              label: Text(
+                CloudSyncService.isLoggedIn
+                    ? 'Cloud Aktif: ${CloudSyncService.client?.auth.currentUser?.email ?? "Terhubung"}'
+                    : 'Masuk / Daftar Email Cloud',
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         if (!hasInstitution) ...[
           Container(

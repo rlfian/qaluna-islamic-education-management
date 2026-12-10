@@ -16,6 +16,7 @@ Future<void> main() async {
   await CloudSyncService.initializeIfConfigured();
   final db = await DatabaseHelper.instance.database;
   final repo = TpqRepository(db);
+  TpqRepository.onCloudSync = CloudSyncService.syncLocalToCloudInBackground;
   await repo.cleanupExpiredAudioFiles();
   runApp(QalunaApp(repo: repo));
 }

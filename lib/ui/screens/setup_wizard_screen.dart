@@ -266,6 +266,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             metodeDefault: _metodeDefault,
             nominalInfaqDefault: int.tryParse(_nominalInfaqCtrl.text.trim()) ?? 0,
           );
+          await CloudSyncService.syncLocalToCloud(widget.repo);
         } catch (_) {}
       }
       if (mounted) {

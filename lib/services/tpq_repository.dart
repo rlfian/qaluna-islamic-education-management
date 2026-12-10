@@ -34,8 +34,11 @@ class DashboardKpi {
 class TpqRepository {
   final Database db;
   static const _uuid = Uuid();
+  static void Function(TpqRepository repo)? onCloudSync;
 
   TpqRepository(this.db);
+
+  void _notifyCloudSync() => onCloudSync?.call(this);
 
   static String todayYmd([DateTime? now]) {
     final dt = now ?? DateTime.now();
@@ -109,6 +112,7 @@ class TpqRepository {
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    _notifyCloudSync();
   }
 
   // ==================== DASHBOARD KPI ====================
@@ -229,13 +233,15 @@ class TpqRepository {
   }) async {
     final normalizedWa = WaService.normalizeWaNumber(noWa);
     if (id == null) {
-      return db.insert('ustadz', {
+      final newId = await db.insert('ustadz', {
         'uuid': _uuid.v4(),
         'nama': nama.trim(),
         'no_wa': normalizedWa,
         'spesialisasi': spesialisasi?.trim(),
         'is_active': isActive ? 1 : 0,
       });
+      _notifyCloudSync();
+      return newId;
     }
     await db.update(
       'ustadz',
@@ -248,6 +254,7 @@ class TpqRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    _notifyCloudSync();
     return id;
   }
 
@@ -282,7 +289,7 @@ class TpqRepository {
     bool isActive = true,
   }) async {
     final normalizedWa = WaService.normalizeWaNumber(noWaWali);
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       int? kodeUnik;
       if (isActive && statusInfaq != 'BEBAS_INFAQ') {
         if (id != null) {
@@ -336,6 +343,8 @@ class TpqRepository {
       );
       return id;
     });
+    _notifyCloudSync();
+    return result;
   }
 
   Future<void> deactivateSantri(int santriId) async {
@@ -480,7 +489,7 @@ class TpqRepository {
     final iso = dt.toIso8601String();
     final ymd = todayYmd(dt);
 
-    return db.transaction((txn) async {
+    final id = await db.transaction((txn) async {
       final setoranId = await txn.insert('setoran_hafalan', {
         'sync_uuid': _uuid.v4(),
         'santri_id': santriId,
@@ -518,6 +527,8 @@ class TpqRepository {
       await recomputeSantriState(txn, santriId);
       return setoranId;
     });
+    _notifyCloudSync();
+    return id;
   }
 
   Future<void> updateSetoran({
@@ -880,6 +891,7 @@ class TpqRepository {
         created++;
       }
     });
+    _notifyCloudSync();
     return created;
   }
 
@@ -998,6 +1010,7 @@ class TpqRepository {
         'created_at': now.toIso8601String(),
       });
     });
+    _notifyCloudSync();
   }
 
   /// Reverts `LUNAS` back to `TERKIRIM` and atomically removes its linked `kas_tpq` row (FR-06b).
@@ -1080,9 +1093,9 @@ class TpqRepository {
     required int nominal,
     String? keterangan,
     String? tanggalYmd,
-  }) {
+  }) async {
     final now = DateTime.now();
-    return db.insert('kas_tpq', {
+    final id = await db.insert('kas_tpq', {
       'tanggal': tanggalYmd ?? todayYmd(now),
       'jenis': jenis,
       'kategori': kategori.trim(),
@@ -1091,6 +1104,8 @@ class TpqRepository {
       'tagihan_infaq_id': null,
       'created_at': now.toIso8601String(),
     });
+    _notifyCloudSync();
+    return id;
   }
 
   // ==================== JADWAL, LIBUR GLOBAL & PENGGANTI ====================
@@ -1138,6 +1153,7 @@ class TpqRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    _notifyCloudSync();
     return id;
   }
 
