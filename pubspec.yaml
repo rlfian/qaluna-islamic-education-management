@@ -1,7 +1,7 @@
 name: qaluna_tpq
 description: "QALUNA Islamic Education Management System — Offline-First TPQ & Tahfidz Management App."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.14.0
