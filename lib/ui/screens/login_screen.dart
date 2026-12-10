@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/cloud_sync_service.dart';
@@ -93,6 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
   List<Map<String, Object?>> _santriList = [];
   bool _hasKepalaPin = false;
   bool _hasMentorCode = false;
+  bool _isMemberDevice = false;
 
   int? _selectedUstadzId;
   int? _selectedSantriId;
@@ -125,6 +124,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final santri = await widget.repo.listSantri(activeOnly: true);
       final hasKPin = await AuthService.hasKepalaPin();
       final hasMCode = await AuthService.hasMentorAccessCode();
+      final memberDevice = await AuthService.isCloudMemberDevice();
       if (!mounted) return;
       setState(() {
         _profile = profile;
@@ -132,6 +132,10 @@ class _LoginScreenState extends State<LoginScreen> {
         _santriList = santri;
         _hasKepalaPin = hasKPin;
         _hasMentorCode = hasMCode;
+        _isMemberDevice = memberDevice;
+        if (CloudSyncService.isLoggedIn) {
+          _googleEmailConnected ??= CloudSyncService.client?.auth.currentUser?.email;
+        }
         _selectedUstadzId = ustadz.isNotEmpty ? ustadz.first['id'] as int : null;
         _selectedSantriId = santri.isNotEmpty ? santri.first['id'] as int : null;
       });
@@ -142,6 +146,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _completeLogin(LoginSession session) async {
     await AuthService.saveSessionJson(session.toJson());
+    if (session.role == QalunaRole.kepala && CloudSyncService.isLoggedIn) {
+      CloudSyncService.syncLocalToCloudInBackground(widget.repo);
+    }
     if (mounted) widget.onLoggedIn(session);
   }
 
@@ -151,83 +158,309 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
     });
     try {
-      final webClientId = CloudSyncService.googleWebClientId;
-      final googleSignIn = GoogleSignIn(
-        scopes: const ['email', 'profile'],
-        serverClientId: webClientId.isEmpty ? null : webClientId,
-      );
-      final account = await googleSignIn.signIn();
-      if (account == null) return;
+      if (!CloudSyncService.isConfigured || CloudSyncService.googleWebClientId.isEmpty) {
+        setState(() => _errorMsg =
+            'Login Google belum aktif pada build ini. Gunakan Portal Peran di bawah.');
+        return;
+      }
+      if (CloudSyncService.isLoggedIn) {
+        await _afterCloudAuth(CloudSyncService.client?.auth.currentUser?.email ?? '');
+        return;
+      }
+      final user = await CloudSyncService.signInWithGoogle();
+      if (user == null) return;
+      await _afterCloudAuth(user.email ?? '');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMsg =
+            'Login Google gagal (${e.toString().split('\n').first}). Periksa koneksi internet lalu coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
-      if (CloudSyncService.isConfigured && webClientId.isNotEmpty) {
-        try {
-          final auth = await account.authentication;
-          if (auth.idToken != null) {
-            final res = await CloudSyncService.client!.auth.signInWithIdToken(
-              provider: OAuthProvider.google,
-              idToken: auth.idToken!,
-              accessToken: auth.accessToken,
-            );
-            final user = res.user;
-            if (user != null) {
-              final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
-              if (memberships.length == 1) {
-                final m = memberships.first;
-                if (_profile == null) {
-                  await widget.repo.upsertProfile(
-                    kodeTpq: m.kodeTpq,
-                    namaTpq: m.namaTpq,
-                  );
-                }
-                final role = QalunaRole.values.firstWhere(
-                  (r) => r.name == m.role,
-                  orElse: () => QalunaRole.wali,
-                );
-                await _completeLogin(LoginSession(
-                  role: role,
-                  tpqKode: m.kodeTpq,
-                  googleEmail: user.email,
-                ));
-                return;
-              }
-              if (mounted) {
-                setState(() {
-                  _googleEmailConnected = user.email;
-                  _errorMsg = memberships.isEmpty
-                      ? 'Akun ${user.email} terhubung. Silakan daftarkan TPQ baru atau pilih portal peran di bawah.'
-                      : 'Akun ${user.email} terdaftar di beberapa peran. Pilih portal di bawah.';
-                });
-              }
-              return;
-            }
-          }
-        } catch (cloudErr) {
+  /// After Google / Email cloud auth: find this account's TPQ memberships and
+  /// enter the right portal automatically (pulling the TPQ data first).
+  Future<void> _afterCloudAuth(String email) async {
+    final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
+    if (!mounted) return;
+    final localKode = (_profile?['kode_tpq'] as String?)?.toUpperCase();
+    final usable = localKode == null
+        ? memberships
+        : memberships.where((m) => m.kodeTpq.toUpperCase() == localKode).toList();
+
+    if (usable.isEmpty) {
+      setState(() {
+        _googleEmailConnected = email;
+        if (_profile == null) {
+          _errorMsg = memberships.isEmpty
+              ? 'Akun $email terhubung, tetapi belum terdaftar di TPQ mana pun.\n'
+                  '• Ustadz / Wali Santri: tekan "Gabung ke TPQ".\n'
+                  '• Kepala TPQ: tekan "Daftarkan TPQ Baru".'
+              : 'Akun $email terhubung.';
+        } else if (_isMemberDevice) {
+          _errorMsg =
+              'Akun $email tidak terdaftar di ${_profile?['nama_tpq'] ?? 'TPQ'} pada perangkat ini. Gunakan akun Google yang sama seperti saat bergabung.';
+        } else {
+          _errorMsg =
+              'Akun $email terhubung. Masuk ke Portal Kepala dengan PIN agar data TPQ ini tersimpan ke cloud.';
+        }
+      });
+      return;
+    }
+
+    // One entry per (TPQ, role); a wali with several children is one entry.
+    final groups = <String, List<CloudMembership>>{};
+    for (final m in usable) {
+      groups.putIfAbsent('${m.tpqId}|${m.role}', () => []).add(m);
+    }
+    var chosen = groups.values.first;
+    if (groups.length > 1) {
+      final picked = await showDialog<List<CloudMembership>>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Masuk sebagai'),
+          children: groups.values
+              .map((g) => SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, g),
+                    child: ListTile(
+                      title: Text(_roleTitle(_roleFromName(g.first.role))),
+                      subtitle: Text('${g.first.namaTpq} • ${g.first.kodeTpq}'),
+                    ),
+                  ))
+              .toList(),
+        ),
+      );
+      if (picked == null || !mounted) return;
+      chosen = picked;
+    }
+    await _enterWithMembership(chosen, email);
+  }
+
+  QalunaRole _roleFromName(String name) => QalunaRole.values.firstWhere(
+        (r) => r.name == name,
+        orElse: () => QalunaRole.wali,
+      );
+
+  Future<void> _enterWithMembership(List<CloudMembership> group, String email) async {
+    final m = group.first;
+    final role = _roleFromName(m.role);
+    setState(() {
+      _submitting = true;
+      _errorMsg = null;
+    });
+    try {
+      try {
+        await CloudSyncService.pullFromCloud(widget.repo);
+      } catch (e) {
+        if (await widget.repo.getProfile() == null) {
           if (mounted) {
-            setState(() {
-              _googleEmailConnected = account.email;
-              _errorMsg =
-                  'Akun Google ${account.email} terhubung di perangkat (OAuth Supabase belum aktif: ${cloudErr.toString().split('\n').first}). Gunakan tombol Email Cloud atau Portal Peran di bawah.';
-            });
+            setState(() => _errorMsg =
+                'Gagal mengunduh data ${m.namaTpq} (${e.toString().split('\n').first}). Periksa internet lalu coba lagi.');
           }
           return;
         }
       }
+      if (role != QalunaRole.kepala) {
+        await AuthService.setCloudMemberDevice(true);
+      }
 
-      if (mounted) {
-        setState(() {
-          _googleEmailConnected = account.email;
-          _errorMsg = CloudSyncService.isLoggedIn
-              ? 'Akun Google ${account.email} terhubung & Cloud Supabase aktif. Silakan daftarkan TPQ baru atau pilih portal peran di bawah.'
-              : 'Akun Google ${account.email} terhubung di perangkat. Untuk sync Cloud langsung tanpa sandi, aktifkan Google Provider di Supabase & isi GOOGLE_WEB_CLIENT_ID di .env.';
-        });
+      LoginSession? session;
+      switch (role) {
+        case QalunaRole.kepala:
+          session = LoginSession(role: role, tpqKode: m.kodeTpq, googleEmail: email);
+        case QalunaRole.ustadz:
+          final rows = await widget.repo.db.query('ustadz',
+              where: 'uuid = ?', whereArgs: [m.ustadzId], limit: 1);
+          if (rows.isNotEmpty) {
+            session = LoginSession(
+              role: role,
+              tpqKode: m.kodeTpq,
+              ustadzId: rows.first['id'] as int,
+              ustadzNama: rows.first['nama'] as String,
+              googleEmail: email,
+            );
+          }
+        case QalunaRole.wali:
+          final ids = group.map((g) => g.santriId).whereType<String>().toList();
+          if (ids.isNotEmpty) {
+            final rows = await widget.repo.db.query(
+              'santri',
+              where: 'uuid IN (${List.filled(ids.length, '?').join(',')})',
+              whereArgs: ids,
+              orderBy: 'nama ASC',
+            );
+            if (rows.isNotEmpty) {
+              session = LoginSession(
+                role: role,
+                tpqKode: m.kodeTpq,
+                waliSantriId: rows.first['id'] as int,
+                googleEmail: email,
+              );
+            }
+          }
+        case QalunaRole.mentor:
+          session = LoginSession(
+            role: role,
+            tpqKode: m.kodeTpq,
+            mentorNama: m.displayName,
+            googleEmail: email,
+          );
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _errorMsg =
-            'Login Google gagal di perangkat (${e.toString().split('\n').first}). Silakan gunakan Masuk / Daftar Email Cloud atau Portal Peran di bawah.');
+      if (session == null) {
+        if (mounted) {
+          setState(() => _errorMsg =
+              'Data Anda di ${m.namaTpq} belum lengkap di cloud. Minta Kepala TPQ membuka aplikasinya (dengan internet) agar data tersinkron, lalu coba lagi.');
+        }
+        return;
       }
+      widget.onProfileChanged();
+      await _completeLogin(session);
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  /// Ustadz / Wali: join a TPQ with Kode Lembaga + registered WhatsApp number.
+  Future<void> _showJoinTpqDialog() async {
+    if (!CloudSyncService.isConfigured) {
+      setState(() => _errorMsg = 'Fitur cloud belum aktif pada build ini.');
+      return;
+    }
+    if (!CloudSyncService.isLoggedIn) {
+      setState(() {
+        _errorMsg = null;
+        _submitting = true;
+      });
+      try {
+        final user = await CloudSyncService.signInWithGoogle();
+        if (user == null || !mounted) return;
+        setState(() => _googleEmailConnected = user.email);
+        // Already a member? Go straight in.
+        final existing = await CloudSyncService.fetchMembershipsForCurrentUser();
+        if (existing.isNotEmpty) {
+          await _afterCloudAuth(user.email ?? '');
+          return;
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _errorMsg =
+              'Login Google gagal (${e.toString().split('\n').first}). Periksa koneksi internet lalu coba lagi.');
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _submitting = false);
+      }
+    }
+    if (!mounted) return;
+
+    final kodeCtrl = TextEditingController();
+    final waCtrl = TextEditingController();
+    var role = 'wali';
+    String? dialogErr;
+    var busy = false;
+
+    final joined = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Gabung ke TPQ'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (dialogErr != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FriendlyErrorBanner(title: 'Belum Berhasil', message: dialogErr!),
+                  ),
+                const Text(
+                  'Minta Kode Lembaga (contoh: QAL-AB12) kepada Kepala TPQ. Gunakan nomor WhatsApp yang dicatat Kepala TPQ untuk Anda.',
+                  style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'wali', label: Text('Wali Santri'), icon: Icon(Icons.family_restroom)),
+                    ButtonSegment(value: 'ustadz', label: Text('Ustadz'), icon: Icon(Icons.school_outlined)),
+                  ],
+                  selected: {role},
+                  onSelectionChanged: busy ? null : (v) => setD(() => role = v.first),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: kodeCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Kode Lembaga',
+                    hintText: 'QAL-XXXX',
+                    prefixIcon: Icon(Icons.apartment_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: waCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: role == 'wali'
+                        ? 'No. WhatsApp Wali (terdaftar di TPQ)'
+                        : 'No. WhatsApp Ustadz (terdaftar di TPQ)',
+                    hintText: '08xxxxxxxxxx',
+                    prefixIcon: const Icon(Icons.phone_android),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (kodeCtrl.text.trim().isEmpty || waCtrl.text.trim().isEmpty) {
+                        setD(() => dialogErr = 'Isi Kode Lembaga dan nomor WhatsApp.');
+                        return;
+                      }
+                      setD(() {
+                        busy = true;
+                        dialogErr = null;
+                      });
+                      try {
+                        final res = await CloudSyncService.joinTpq(
+                          kodeTpq: kodeCtrl.text,
+                          role: role,
+                          noWa: waCtrl.text,
+                        );
+                        if (res.ok) {
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                          return;
+                        }
+                        setD(() {
+                          busy = false;
+                          dialogErr = res.message;
+                        });
+                      } catch (e) {
+                        setD(() {
+                          busy = false;
+                          dialogErr = 'Gagal terhubung ke cloud: ${e.toString().split('\n').first}';
+                        });
+                      }
+                    },
+              child: Text(busy ? 'Memeriksa...' : 'Gabung'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (joined == true && mounted) {
+      await _afterCloudAuth(CloudSyncService.client?.auth.currentUser?.email ?? '');
     }
   }
 
@@ -312,34 +545,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             password: pass,
                           );
                         }
-                        final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (!mounted) return;
-                        if (memberships.length == 1) {
-                          final m = memberships.first;
-                          if (_profile == null) {
-                            await widget.repo.upsertProfile(
-                              kodeTpq: m.kodeTpq,
-                              namaTpq: m.namaTpq,
-                            );
-                          }
-                          final role = QalunaRole.values.firstWhere(
-                            (r) => r.name == m.role,
-                            orElse: () => QalunaRole.kepala,
-                          );
-                          await _completeLogin(LoginSession(
-                            role: role,
-                            tpqKode: m.kodeTpq,
-                            googleEmail: email,
-                          ));
-                          return;
-                        }
-                        setState(() {
-                          _googleEmailConnected = email;
-                          _errorMsg = memberships.isEmpty
-                              ? 'Cloud Supabase terhubung ($email). Silakan tekan "Daftarkan TPQ Baru" di bawah.'
-                              : 'Cloud terhubung ($email). Pilih portal di bawah.';
-                        });
+                        await _afterCloudAuth(email);
                       } catch (e) {
                         setDState(() {
                           busy = false;
@@ -696,106 +904,142 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
         const SizedBox(height: 16),
         if (!hasInstitution) ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: TPQTokens.surfaceSoftEmerald,
-              borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
-              border: Border.all(color: TPQTokens.borderCard),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Baru Pertama Kali Menggunakan QALUNA?',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          _gatewayCard(
+            color: TPQTokens.surfaceSoftGold,
+            title: 'Ustadz atau Wali Santri?',
+            body:
+                'Masuk dengan Google, lalu gabung ke TPQ memakai Kode Lembaga dari Kepala TPQ dan nomor WhatsApp yang didaftarkan di TPQ. Data anak / kelas Anda akan otomatis muncul.',
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting ? null : _showJoinTpqDialog,
+                  icon: const Icon(Icons.group_add_outlined),
+                  label: const Text('Gabung ke TPQ'),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Daftarkan lembaga TPQ/Tahfidz Anda untuk mendapatkan Kode Lembaga & PIN Kepala, atau pulihkan data yang sudah ada.',
-                  style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _openSetupWizard,
-                    icon: const Icon(Icons.add_business_outlined),
-                    label: const Text('Daftarkan TPQ Baru'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _restoreFromBak,
-                        icon: const QalunaVectorIcon(QalunaIconName.icRecoveryKey, size: 18),
-                        label: const Text('Pulihkan Data', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _setupAsMentorDevice,
-                        icon: const QalunaVectorIcon(QalunaIconName.icExcelImport, size: 18),
-                        label: const Text('Impor Roster', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          _gatewayCard(
+            color: TPQTokens.surfaceSoftEmerald,
+            title: 'Kepala / Pengelola TPQ',
+            body:
+                'Daftarkan lembaga TPQ/Tahfidz Anda untuk mendapatkan Kode Lembaga & PIN Kepala, atau pulihkan data yang sudah ada.',
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _openSetupWizard,
+                  icon: const Icon(Icons.add_business_outlined),
+                  label: const Text('Daftarkan TPQ Baru'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _restoreFromBak,
+                      icon: const QalunaVectorIcon(QalunaIconName.icRecoveryKey, size: 18),
+                      label: const Text('Pulihkan Data', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _setupAsMentorDevice,
+                      icon: const QalunaVectorIcon(QalunaIconName.icExcelImport, size: 18),
+                      label: const Text('Impor Roster', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ] else if (_isMemberDevice) ...[
+          _gatewayCard(
+            color: TPQTokens.surfaceSoftGold,
+            title: 'Perangkat Ustadz / Wali Santri',
+            body:
+                'HP ini terhubung ke ${(_profile?['nama_tpq'] as String?) ?? 'TPQ'}. Tekan "Masuk dengan Akun Google" di atas memakai akun yang sama seperti saat bergabung.',
+            children: const [],
+          ),
+        ] else ...[
+          const Text(
+            'Pilih Portal Akun Anda',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Setiap peran memiliki halaman login, sesi tersimpan, dan fitur terpisah.',
+            style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
+          ),
+          const SizedBox(height: 12),
+          _portalCard(
+            role: QalunaRole.kepala,
+            title: 'Kepala / Admin / Bendahara',
+            subtitle: 'Beranda lembaga, data santri & guru, infaq, kas, jadwal & cadangan',
+            iconName: QalunaIconName.icRoleKepala,
+            bg: TPQTokens.surfaceSoftEmerald,
+            enabled: true,
+          ),
+          const SizedBox(height: 10),
+          _portalCard(
+            role: QalunaRole.ustadz,
+            title: 'Ustadz / Ustadzah Penyimak',
+            subtitle: 'Absen cepat, catat mengaji 1 tangan, periksa pembantu & murajaah',
+            iconName: QalunaIconName.icRoleUstadz,
+            bg: TPQTokens.surfaceSoftBlue,
+            enabled: true,
+          ),
+          const SizedBox(height: 10),
+          _portalCard(
+            role: QalunaRole.wali,
+            title: 'Wali Santri / Orang Tua',
+            subtitle: 'Rapor harian, progres per ayat Juz 30/114 surat, piagam & bayar QRIS',
+            iconName: QalunaIconName.icRoleWali,
+            bg: TPQTokens.surfaceSoftGold,
+            enabled: true,
+          ),
+          const SizedBox(height: 10),
+          _portalCard(
+            role: QalunaRole.mentor,
+            title: 'Santri Senior / Mentor Sebaya',
+            subtitle: 'Simak bacaan dasar adik kelas & kirim draf tervalidasi ke Ustadz',
+            iconName: QalunaIconName.icRoleMentor,
+            bg: TPQTokens.surfaceSoftGray,
+            enabled: true,
+          ),
         ],
-        const Text(
-          'Pilih Portal Akun Anda',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Setiap peran memiliki halaman login, sesi tersimpan, dan fitur terpisah.',
-          style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
-        ),
-        const SizedBox(height: 12),
-        _portalCard(
-          role: QalunaRole.kepala,
-          title: 'Kepala / Admin / Bendahara',
-          subtitle: 'Beranda lembaga, data santri & guru, infaq, kas, jadwal & cadangan',
-          iconName: QalunaIconName.icRoleKepala,
-          bg: TPQTokens.surfaceSoftEmerald,
-          enabled: hasInstitution,
-        ),
-        const SizedBox(height: 10),
-        _portalCard(
-          role: QalunaRole.ustadz,
-          title: 'Ustadz / Ustadzah Penyimak',
-          subtitle: 'Absen cepat, catat mengaji 1 tangan, periksa pembantu & murajaah',
-          iconName: QalunaIconName.icRoleUstadz,
-          bg: TPQTokens.surfaceSoftBlue,
-          enabled: hasInstitution,
-        ),
-        const SizedBox(height: 10),
-        _portalCard(
-          role: QalunaRole.wali,
-          title: 'Wali Santri / Orang Tua',
-          subtitle: 'Rapor harian, progres per ayat Juz 30/114 surat, piagam & bayar QRIS',
-          iconName: QalunaIconName.icRoleWali,
-          bg: TPQTokens.surfaceSoftGold,
-          enabled: hasInstitution,
-        ),
-        const SizedBox(height: 10),
-        _portalCard(
-          role: QalunaRole.mentor,
-          title: 'Santri Senior / Mentor Sebaya',
-          subtitle: 'Simak bacaan dasar adik kelas & kirim draf tervalidasi ke Ustadz',
-          iconName: QalunaIconName.icRoleMentor,
-          bg: TPQTokens.surfaceSoftGray,
-          enabled: hasInstitution,
-        ),
       ],
+    );
+  }
+
+  Widget _gatewayCard({
+    required Color color,
+    required String title,
+    required String body,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+        border: Border.all(color: TPQTokens.borderCard),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(body, style: const TextStyle(fontSize: 12.5, color: TPQTokens.textMuted)),
+          if (children.isNotEmpty) const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
     );
   }
 
