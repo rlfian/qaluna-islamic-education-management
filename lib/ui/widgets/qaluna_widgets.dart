@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../data/surah_lookup.dart';
 import '../../theme/tpq_tokens.dart';
 
@@ -41,7 +42,9 @@ class QalunaHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -131,6 +134,7 @@ class QalunaHeader extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

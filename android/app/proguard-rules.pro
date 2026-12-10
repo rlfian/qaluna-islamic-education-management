@@ -1,8 +1,13 @@
 -keep class io.flutter.app.** { *; }
 -keep class io.flutter.plugin.** { *; }
+-keep class io.flutter.plugins.** { *; }
 -keep class io.flutter.util.** { *; }
 -keep class io.flutter.view.** { *; }
 -keep class io.flutter.** { *; }
--keep class io.flutter.plugins.** { *; }
+-keep class dev.flutter.pigeon.** { *; }
+-keep class com.google.android.gms.** { *; }
+-keep class com.llfbandit.** { *; }
+-keep class com.mr.flutter.plugin.** { *; }
 -dontwarn io.flutter.embedding.**
--keepattributes *Annotation*
+-dontwarn com.google.android.gms.**
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

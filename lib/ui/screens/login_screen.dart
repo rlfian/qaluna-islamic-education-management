@@ -193,10 +193,10 @@ class _LoginScreenState extends State<LoginScreen> {
               'Akun Google ${account.email} terhubung. Pilih portal peran atau daftarkan TPQ Anda di bawah.';
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _errorMsg =
-            'Login Google memerlukan pendaftaran SHA-1 & OAuth Client ID di Google Cloud Console ($e). Anda tetap dapat masuk lewat Portal Peran / Daftar TPQ di bawah.');
+            'Login Google belum aktif di Google Cloud Console untuk perangkat ini. Silakan daftar TPQ atau masuk melalui Portal Peran di bawah.');
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -565,7 +565,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _restoreFromBak,
                         icon: const Icon(Icons.restore, size: 18),
-                        label: const Text('Pulihkan .tpqbak'),
+                        label: const Text('Pulihkan Data', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -573,7 +573,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _setupAsMentorDevice,
                         icon: const Icon(Icons.group_work_outlined, size: 18),
-                        label: const Text('Impor .tpqroster'),
+                        label: const Text('Impor Roster', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ],
