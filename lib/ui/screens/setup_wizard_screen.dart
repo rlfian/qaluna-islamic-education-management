@@ -6,6 +6,7 @@ import 'package:flutter_contacts/flutter_contacts.dart';
 import '../../data/surah_lookup.dart';
 import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
+import '../../services/cloud_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../theme/tpq_tokens.dart';
 import 'login_screen.dart';
@@ -252,8 +253,27 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         metodeBacaanDefault: _metodeDefault,
         nominalInfaqDefault: int.tryParse(_nominalInfaqCtrl.text.trim()) ?? 0,
       );
+      final savedProfile = await widget.repo.getProfile();
+      if (CloudSyncService.isConfigured &&
+          CloudSyncService.client?.auth.currentUser != null &&
+          savedProfile != null) {
+        try {
+          await CloudSyncService.registerNewTpqInCloud(
+            kodeTpq: (savedProfile['kode_tpq'] as String?) ?? 'QAL-NEW',
+            namaTpq: _namaTpqCtrl.text.trim(),
+            namaKepala: _namaKepalaCtrl.text.trim(),
+            alamat: _alamatCtrl.text.trim(),
+            metodeDefault: _metodeDefault,
+            nominalInfaqDefault: int.tryParse(_nominalInfaqCtrl.text.trim()) ?? 0,
+          );
+        } catch (_) {}
+      }
       if (mounted) {
-        widget.onCompleted(const LoginSession(role: QalunaRole.kepala));
+        widget.onCompleted(LoginSession(
+          role: QalunaRole.kepala,
+          tpqKode: savedProfile?['kode_tpq'] as String?,
+          googleEmail: CloudSyncService.client?.auth.currentUser?.email,
+        ));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

@@ -155,6 +155,12 @@ class _LoginScreenState extends State<LoginScreen> {
         final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
         if (memberships.length == 1) {
           final m = memberships.first;
+          if (_profile == null) {
+            await widget.repo.upsertProfile(
+              kodeTpq: m.kodeTpq,
+              namaTpq: m.namaTpq,
+            );
+          }
           final role = QalunaRole.values.firstWhere(
             (r) => r.name == m.role,
             orElse: () => QalunaRole.wali,
@@ -460,8 +466,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   title: hasInstitution ? namaTpq : 'Selamat Datang di QALUNA',
                   subtitle: _chosenPortal == null
                       ? (hasInstitution
-                          ? 'Kode Lembaga: $kodeTpq • Silakan Masuk'
-                          : 'Islamic Education Management System')
+                          ? 'Kode Lembaga: $kodeTpq • ${CloudSyncService.isConfigured ? "Cloud Supabase Aktif" : "Mode Lokal"}'
+                          : 'Islamic Education Management System • ${CloudSyncService.isConfigured ? "Cloud Aktif" : "Mode Lokal"}')
                       : 'Masuk Portal ${_roleTitle(_chosenPortal!)}',
                   institutionBadge: hasInstitution ? 'QALUNA TPQ' : 'QALUNA',
                   roleLabel: _chosenPortal == null ? 'Login Awal' : 'Ganti Portal',

@@ -132,6 +132,52 @@ class CloudSyncService {
     );
   }
 
+  /// Registers a new TPQ institution in Supabase and links the current user as `kepala`.
+  static Future<CloudMembership?> registerNewTpqInCloud({
+    required String kodeTpq,
+    required String namaTpq,
+    String? namaKepala,
+    String? alamat,
+    String metodeDefault = 'IQRO',
+    int nominalInfaqDefault = 0,
+  }) async {
+    final supa = client;
+    final user = supa?.auth.currentUser;
+    if (supa == null || user == null || user.email == null) return null;
+
+    final inst = await supa
+        .from('tpq_institutions')
+        .insert({
+          'kode_tpq': kodeTpq.trim().toUpperCase(),
+          'nama_tpq': namaTpq.trim(),
+          'nama_kepala_tpq': namaKepala?.trim(),
+          'alamat': alamat?.trim(),
+          'metode_bacaan_default': metodeDefault,
+          'nominal_infaq_default': nominalInfaqDefault,
+          'created_by': user.id,
+        })
+        .select('id, kode_tpq, nama_tpq')
+        .single();
+
+    await supa.from('tpq_memberships').upsert({
+      'tpq_id': inst['id'],
+      'user_id': user.id,
+      'email': user.email,
+      'role': 'kepala',
+      'display_name': (namaKepala?.trim().isNotEmpty == true)
+          ? namaKepala!.trim()
+          : user.email!,
+    });
+
+    return CloudMembership(
+      tpqId: inst['id'] as String,
+      kodeTpq: inst['kode_tpq'] as String,
+      namaTpq: inst['nama_tpq'] as String,
+      role: 'kepala',
+      displayName: namaKepala?.trim() ?? user.email!,
+    );
+  }
+
   /// Uploads a static QRIS image or TTD PNG to Supabase Storage (`qaluna-assets/{tpqId}/...`).
   static Future<String?> uploadAssetImage({
     required String tpqId,
