@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/database_helper.dart';
@@ -81,6 +82,13 @@ class _QalunaRootRouterState extends State<_QalunaRootRouter> {
       if (raw != null) {
         saved = LoginSession.fromJson(raw);
       }
+    }
+    if (saved != null && CloudSyncService.isLoggedIn) {
+      // Refresh from the cloud in the background (setoran from other devices,
+      // roster changes by the Kepala), then push local changes.
+      unawaited(CloudSyncService.pullFromCloud(widget.repo)
+          .then((_) => CloudSyncService.syncLocalToCloudInBackground(widget.repo))
+          .catchError((Object e) => debugPrint('Cloud refresh error: $e')));
     }
     if (!mounted) return;
     setState(() {

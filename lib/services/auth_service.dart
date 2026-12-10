@@ -33,6 +33,20 @@ class AuthService {
     await prefs.remove(_savedSessionKey);
   }
 
+  static const _memberDeviceKey = 'qaluna_cloud_member_device_v1';
+
+  /// True when this device joined a TPQ as Ustadz / Wali via the cloud
+  /// (it mirrors data and must not offer the Kepala portal).
+  static Future<bool> isCloudMemberDevice() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_memberDeviceKey) ?? false;
+  }
+
+  static Future<void> setCloudMemberDevice(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_memberDeviceKey, value);
+  }
+
   static String _hashPin(String pin, String salt) {
     final bytes = utf8.encode('$salt:$pin');
     return sha256.convert(bytes).toString();

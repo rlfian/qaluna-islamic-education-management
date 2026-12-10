@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/qris_service.dart';
+import '../../services/cloud_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../services/wa_service.dart';
 import '../../theme/tpq_tokens.dart';
@@ -241,6 +242,26 @@ class _KepalaShellState extends State<KepalaShell> {
                 onTap: () {
                   Navigator.pop(ctx);
                   _showD4CatatKas();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.group_add, color: TPQTokens.brandGreenText),
+                title: const Text('Undang Ustadz & Wali Santri'),
+                subtitle: const Text('Bagikan Kode Lembaga & cara bergabung'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _shareInvite();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.cloud_sync, color: TPQTokens.brandInfoBlue),
+                title: const Text('Sinkronkan Cloud Sekarang'),
+                subtitle: Text(CloudSyncService.isLoggedIn
+                    ? 'Kirim data & ambil setoran dari HP Ustadz'
+                    : 'Masuk Google di halaman login untuk mengaktifkan'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _syncCloudNow();
                 },
               ),
             ],
@@ -1707,6 +1728,53 @@ class _KepalaShellState extends State<KepalaShell> {
         ),
       ),
     );
+  }
+
+  Future<void> _shareInvite() async {
+    final kode = (_profile?['kode_tpq'] as String?) ?? '-';
+    final nama = (_profile?['nama_tpq'] as String?) ?? 'TPQ';
+    final msg = "Assalamu'alaikum. Silakan gunakan aplikasi QALUNA untuk $nama.\n\n"
+        '1. Pasang QALUNA dari Play Store.\n'
+        '2. Tekan "Gabung ke TPQ" lalu masuk dengan akun Google.\n'
+        '3. Pilih peran (Wali Santri / Ustadz), isi Kode Lembaga: *$kode*\n'
+        '4. Isi nomor WhatsApp Anda yang terdaftar di TPQ.\n\n'
+        'Rapor, setoran & tagihan anak akan muncul otomatis.';
+    await SharePlus.instance.share(ShareParams(text: msg));
+    if (!CloudSyncService.isLoggedIn && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Catatan: HP Kepala belum terhubung cloud. Keluar lalu tekan "Masuk dengan Akun Google" agar Ustadz & Wali bisa bergabung.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _syncCloudNow() async {
+    if (!CloudSyncService.isLoggedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Belum masuk Google. Keluar lalu tekan "Masuk dengan Akun Google".')),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Menyinkronkan data cloud...')),
+    );
+    try {
+      await CloudSyncService.syncLocalToCloud(widget.repo);
+      final pulled = await CloudSyncService.pullFromCloud(widget.repo);
+      if (!mounted) return;
+      await _refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Sinkron selesai. $pulled setoran baru dari HP lain.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Sinkron gagal: ${e.toString().split('\n').first}')),
+      );
+    }
   }
 
   Future<void> _exportTpqRoster() async {
