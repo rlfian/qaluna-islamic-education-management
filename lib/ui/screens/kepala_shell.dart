@@ -426,31 +426,34 @@ class _KepalaShellState extends State<KepalaShell> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Column(
             children: [
-              Row(
-                children: [
-                  ChoiceChip(
-                    label: Text('Santri (${_santriList.length})'),
-                    selected: _a2SubTab == 0,
-                    onSelected: (_) => setState(() => _a2SubTab = 0),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: Text('Ustadz (${_ustadzList.length})'),
-                    selected: _a2SubTab == 1,
-                    onSelected: (_) => setState(() => _a2SubTab = 1),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: _importCsvFromA2,
-                    icon: const Icon(Icons.upload_file),
-                    tooltip: 'Impor CSV Santri',
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () => _a2SubTab == 0 ? _showD2FormSantri() : _showFormUstadz(),
-                    icon: const Icon(Icons.add),
-                    label: Text(_a2SubTab == 0 ? 'Anak' : 'Guru'),
-                  ),
-                ],
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text('Santri (${_santriList.length})'),
+                      selected: _a2SubTab == 0,
+                      onSelected: (_) => setState(() => _a2SubTab = 0),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text('Ustadz (${_ustadzList.length})'),
+                      selected: _a2SubTab == 1,
+                      onSelected: (_) => setState(() => _a2SubTab = 1),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: _importCsvFromA2,
+                      icon: const Icon(Icons.upload_file),
+                      tooltip: 'Impor CSV Santri',
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () => _a2SubTab == 0 ? _showD2FormSantri() : _showFormUstadz(),
+                      icon: const Icon(Icons.add),
+                      label: Text(_a2SubTab == 0 ? 'Anak' : 'Guru'),
+                    ),
+                  ],
+                ),
               ),
               if (_a2SubTab == 0) ...[
                 const SizedBox(height: 8),
