@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.qaluna.qaluna_tpq"
+        applicationId = "app.project.kelompok6"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
