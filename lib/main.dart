@@ -8,7 +8,6 @@ import 'theme/qaluna_theme.dart';
 import 'ui/screens/kepala_shell.dart';
 import 'ui/screens/login_screen.dart';
 import 'ui/screens/mentor_shell.dart';
-import 'ui/screens/setup_wizard_screen.dart';
 import 'ui/screens/ustadz_shell.dart';
 import 'ui/screens/wali_shell.dart';
 
@@ -107,25 +106,16 @@ class _QalunaRootRouterState extends State<_QalunaRootRouter> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_needsSetup) {
-      return SetupWizardScreen(
-        repo: widget.repo,
-        onCompleted: (session) async {
-          await AuthService.saveSessionJson(session.toJson());
-          if (!mounted) return;
-          setState(() {
-            _session = session;
-            _needsSetup = false;
-          });
-        },
-        onRestoredNeedLogin: _logoutToLogin,
-      );
-    }
     final active = _session;
     if (active == null) {
       return LoginScreen(
         repo: widget.repo,
-        onLoggedIn: (session) => setState(() => _session = session),
+        needsSetup: _needsSetup,
+        onLoggedIn: (session) => setState(() {
+          _session = session;
+          _needsSetup = false;
+        }),
+        onProfileChanged: _checkProfile,
       );
     }
     return switch (active.role) {

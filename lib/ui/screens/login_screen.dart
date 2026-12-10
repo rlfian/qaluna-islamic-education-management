@@ -1,9 +1,15 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../services/auth_service.dart';
+import '../../services/backup_sync_service.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../theme/tpq_tokens.dart';
 import '../widgets/qaluna_widgets.dart';
+import 'setup_wizard_screen.dart';
 
 enum QalunaRole { kepala, ustadz, wali, mentor }
 
@@ -54,15 +60,19 @@ class LoginSession {
   }
 }
 
-/// Separate Role Gateway + Dedicated Isolated Login Screens + Persistent Session.
+/// Welcome Gateway + Google Sign-In + Separate Role Login Screens + Persistent Session.
 class LoginScreen extends StatefulWidget {
   final TpqRepository repo;
+  final bool needsSetup;
   final void Function(LoginSession session) onLoggedIn;
+  final VoidCallback onProfileChanged;
 
   const LoginScreen({
     super.key,
     required this.repo,
+    required this.needsSetup,
     required this.onLoggedIn,
+    required this.onProfileChanged,
   });
 
   @override
@@ -74,6 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = true;
   bool _submitting = false;
   String? _errorMsg;
+  String? _googleEmailConnected;
 
   Map<String, Object?>? _profile;
   List<Map<String, Object?>> _ustadzList = [];
@@ -86,7 +97,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   final _pinCtrl = TextEditingController();
   final _newPinCtrl = TextEditingController();
-  final _kodeTpqCtrl = TextEditingController();
   final _mentorNamaCtrl = TextEditingController();
   final _santriSearchCtrl = TextEditingController();
 
@@ -100,7 +110,6 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _pinCtrl.dispose();
     _newPinCtrl.dispose();
-    _kodeTpqCtrl.dispose();
     _mentorNamaCtrl.dispose();
     _santriSearchCtrl.dispose();
     super.dispose();
@@ -123,7 +132,6 @@ class _LoginScreenState extends State<LoginScreen> {
         _hasMentorCode = hasMCode;
         _selectedUstadzId = ustadz.isNotEmpty ? ustadz.first['id'] as int : null;
         _selectedSantriId = santri.isNotEmpty ? santri.first['id'] as int : null;
-        _kodeTpqCtrl.text = (profile?['kode_tpq'] as String?) ?? '';
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -135,36 +143,145 @@ class _LoginScreenState extends State<LoginScreen> {
     if (mounted) widget.onLoggedIn(session);
   }
 
-  Future<void> _handleGoogleAutoLogin() async {
+  Future<void> _handleGoogleSignIn() async {
     setState(() {
       _errorMsg = null;
       _submitting = true;
     });
     try {
-      final user = await CloudSyncService.signInWithGoogle();
-      if (user == null) return;
-      final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
-      if (memberships.length == 1) {
-        final m = memberships.first;
-        final role = QalunaRole.values.firstWhere(
-          (r) => r.name == m.role,
-          orElse: () => QalunaRole.wali,
-        );
-        await _completeLogin(LoginSession(
-          role: role,
-          tpqKode: m.kodeTpq,
-          googleEmail: user.email,
-        ));
+      if (CloudSyncService.isConfigured) {
+        final user = await CloudSyncService.signInWithGoogle();
+        if (user == null) return;
+        final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
+        if (memberships.length == 1) {
+          final m = memberships.first;
+          final role = QalunaRole.values.firstWhere(
+            (r) => r.name == m.role,
+            orElse: () => QalunaRole.wali,
+          );
+          await _completeLogin(LoginSession(
+            role: role,
+            tpqKode: m.kodeTpq,
+            googleEmail: user.email,
+          ));
+          return;
+        }
+        if (mounted) {
+          setState(() {
+            _googleEmailConnected = user.email;
+            _errorMsg = memberships.isEmpty
+                ? 'Akun ${user.email} terhubung. Silakan daftarkan TPQ baru atau pilih portal peran di bawah.'
+                : 'Akun ${user.email} terdaftar di beberapa peran. Pilih portal di bawah.';
+          });
+        }
         return;
       }
-      if (memberships.isEmpty && mounted) {
-        setState(() => _errorMsg =
-            'Akun ${user.email} belum terdaftar di TPQ Cloud. Pilih portal peran di bawah atau masukkan Kode TPQ.');
+
+      // Direct Android Google Sign-In picker when Supabase cloud env is not yet bundled
+      final account = await GoogleSignIn(scopes: ['email', 'profile']).signIn();
+      if (account == null) return;
+      if (mounted) {
+        setState(() {
+          _googleEmailConnected = account.email;
+          _errorMsg =
+              'Akun Google ${account.email} terhubung. Pilih portal peran atau daftarkan TPQ Anda di bawah.';
+        });
       }
     } catch (e) {
-      if (mounted) setState(() => _errorMsg = e.toString());
+      if (mounted) {
+        setState(() => _errorMsg =
+            'Login Google memerlukan pendaftaran SHA-1 & OAuth Client ID di Google Cloud Console ($e). Anda tetap dapat masuk lewat Portal Peran / Daftar TPQ di bawah.');
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _openSetupWizard() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SetupWizardScreen(
+          repo: widget.repo,
+          onCompleted: (session) async {
+            Navigator.of(context).pop();
+            await AuthService.saveSessionJson(session.toJson());
+            widget.onLoggedIn(session);
+          },
+          onRestoredNeedLogin: () async {
+            Navigator.of(context).pop();
+            widget.onProfileChanged();
+            await _loadData();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _restoreFromBak() async {
+    final files = await FilePicker.pickFiles();
+    if (files.isEmpty || files.first.path == null) return;
+    final raw = utf8.decode(await File(files.first.path!).readAsBytes());
+
+    if (!mounted) return;
+    final passCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Pulihkan Cadangan .tpqbak'),
+        content: TextField(
+          controller: passCtrl,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Sandi / Passphrase Cadangan'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Pulihkan')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await BackupSyncService.restoreEncryptedTpqBak(
+        widget.repo.db,
+        bakJsonContent: raw,
+        passphrase: passCtrl.text.trim(),
+      );
+      widget.onProfileChanged();
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Data TPQ berhasil dipulihkan! Silakan masuk sesuai peran.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memulihkan cadangan: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _setupAsMentorDevice() async {
+    final files = await FilePicker.pickFiles();
+    if (files.isEmpty || files.first.path == null) return;
+    try {
+      final raw = utf8.decode(await File(files.first.path!).readAsBytes());
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final namaTpq = (map['nama_tpq'] as String?) ?? 'TPQ Digital';
+      await BackupSyncService.importTpqRoster(widget.repo.db, raw);
+      await widget.repo.upsertProfile(namaTpq: namaTpq);
+      await _completeLogin(LoginSession(
+        role: QalunaRole.mentor,
+        mentorNama: 'Kakak Pembantu',
+        googleEmail: _googleEmailConnected,
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengimpor .tpqroster: $e')),
+        );
+      }
     }
   }
 
@@ -182,14 +299,22 @@ class _LoginScreenState extends State<LoginScreen> {
           return;
         }
         await AuthService.setKepalaPin(newPin);
-        await _completeLogin(LoginSession(role: QalunaRole.kepala, tpqKode: kode));
+        await _completeLogin(LoginSession(
+          role: QalunaRole.kepala,
+          tpqKode: kode,
+          googleEmail: _googleEmailConnected,
+        ));
         return;
       }
 
       if (useBiometric) {
         final ok = await AuthService.authenticateWithBiometrics();
         if (ok) {
-          await _completeLogin(LoginSession(role: QalunaRole.kepala, tpqKode: kode));
+          await _completeLogin(LoginSession(
+            role: QalunaRole.kepala,
+            tpqKode: kode,
+            googleEmail: _googleEmailConnected,
+          ));
           return;
         }
         setState(() => _errorMsg = 'Autentikasi biometrik dibatalkan atau gagal.');
@@ -206,7 +331,11 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _errorMsg = 'PIN Kepala TPQ salah. Silakan periksa kembali.');
         return;
       }
-      await _completeLogin(LoginSession(role: QalunaRole.kepala, tpqKode: kode));
+      await _completeLogin(LoginSession(
+        role: QalunaRole.kepala,
+        tpqKode: kode,
+        googleEmail: _googleEmailConnected,
+      ));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -242,6 +371,7 @@ class _LoginScreenState extends State<LoginScreen> {
         tpqKode: _profile?['kode_tpq'] as String?,
         ustadzId: ustadz['id'] as int,
         ustadzNama: ustadz['nama'] as String,
+        googleEmail: _googleEmailConnected,
       ));
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -280,6 +410,7 @@ class _LoginScreenState extends State<LoginScreen> {
       role: QalunaRole.wali,
       tpqKode: _profile?['kode_tpq'] as String?,
       waliSantriId: s['id'] as int,
+      googleEmail: _googleEmailConnected,
     ));
   }
 
@@ -307,6 +438,7 @@ class _LoginScreenState extends State<LoginScreen> {
         role: QalunaRole.mentor,
         tpqKode: _profile?['kode_tpq'] as String?,
         mentorNama: nama,
+        googleEmail: _googleEmailConnected,
       ));
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -315,8 +447,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final namaTpq = (_profile?['nama_tpq'] as String?) ?? 'TPQ Digital';
-    final kodeTpq = (_profile?['kode_tpq'] as String?) ?? 'LOKAL';
+    final hasInstitution = _profile != null;
+    final namaTpq = (_profile?['nama_tpq'] as String?) ?? 'QALUNA';
+    final kodeTpq = (_profile?['kode_tpq'] as String?) ?? 'BELUM TERDAFTAR';
 
     return Scaffold(
       body: _loading
@@ -324,11 +457,14 @@ class _LoginScreenState extends State<LoginScreen> {
           : Column(
               children: [
                 QalunaHeader(
-                  title: namaTpq,
+                  title: hasInstitution ? namaTpq : 'Selamat Datang di QALUNA',
                   subtitle: _chosenPortal == null
-                      ? 'QALUNA • Kode Lembaga: $kodeTpq'
+                      ? (hasInstitution
+                          ? 'Kode Lembaga: $kodeTpq • Silakan Masuk'
+                          : 'Islamic Education Management System')
                       : 'Masuk Portal ${_roleTitle(_chosenPortal!)}',
-                  roleLabel: _chosenPortal == null ? 'Gerbang Masuk' : '← Ganti Portal',
+                  institutionBadge: hasInstitution ? 'QALUNA TPQ' : 'QALUNA',
+                  roleLabel: _chosenPortal == null ? 'Login Awal' : 'Ganti Portal',
                   roleIcon: _chosenPortal == null ? Icons.verified_user_outlined : Icons.arrow_back,
                   onSwitchRole: _chosenPortal == null
                       ? null
@@ -338,11 +474,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             _pinCtrl.clear();
                           }),
                 ),
-                Expanded(
+                QalunaOverlapBody(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(20),
                     child: _chosenPortal == null
-                        ? _buildRoleGateway()
+                        ? _buildWelcomeGateway(hasInstitution)
                         : _buildDedicatedRoleLogin(),
                   ),
                 ),
@@ -358,36 +494,99 @@ class _LoginScreenState extends State<LoginScreen> {
         QalunaRole.mentor => 'Santri Senior (Pembantu)',
       };
 
-  Widget _buildRoleGateway() {
+  Widget _buildWelcomeGateway(bool hasInstitution) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_errorMsg != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: FriendlyErrorBanner(title: 'Info Login', message: _errorMsg!),
+            child: FriendlyErrorBanner(title: 'Info Akun', message: _errorMsg!),
           ),
-        if (CloudSyncService.isConfigured) ...[
-          SizedBox(
+        // Always visible Google Sign-In button
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: TPQTokens.textDark,
+              side: const BorderSide(color: TPQTokens.borderCard, width: 1.5),
+            ),
+            onPressed: _submitting ? null : _handleGoogleSignIn,
+            icon: const Icon(Icons.g_mobiledata, size: 30, color: TPQTokens.brandInfoBlue),
+            label: Text(
+              _googleEmailConnected != null
+                  ? 'Google: $_googleEmailConnected'
+                  : 'Masuk dengan Akun Google',
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (!hasInstitution) ...[
+          Container(
             width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _submitting ? null : _handleGoogleAutoLogin,
-              icon: const Icon(Icons.g_mobiledata, size: 28),
-              label: const Text('Masuk Otomatis dengan Akun Google'),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: TPQTokens.surfaceSoftEmerald,
+              borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+              border: Border.all(color: TPQTokens.borderCard),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Baru Pertama Kali Menggunakan QALUNA?',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Daftarkan lembaga TPQ/Tahfidz Anda untuk mendapatkan Kode Lembaga & PIN Kepala, atau pulihkan data yang sudah ada.',
+                  style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _openSetupWizard,
+                    icon: const Icon(Icons.add_business_outlined),
+                    label: const Text('Daftarkan TPQ Baru'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _restoreFromBak,
+                        icon: const Icon(Icons.restore, size: 18),
+                        label: const Text('Pulihkan .tpqbak'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _setupAsMentorDevice,
+                        icon: const Icon(Icons.group_work_outlined, size: 18),
+                        label: const Text('Impor .tpqroster'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
         ],
         const Text(
           'Pilih Portal Akun Anda',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 4),
         const Text(
           'Setiap peran memiliki halaman login, sesi tersimpan, dan fitur terpisah.',
           style: TextStyle(fontSize: 12.5, color: TPQTokens.textMuted),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _portalCard(
           role: QalunaRole.kepala,
           title: 'Kepala / Admin / Bendahara',
@@ -395,6 +594,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.admin_panel_settings_outlined,
           bg: TPQTokens.surfaceSoftEmerald,
           fg: TPQTokens.brandGreenText,
+          enabled: hasInstitution,
         ),
         const SizedBox(height: 10),
         _portalCard(
@@ -404,6 +604,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.menu_book_outlined,
           bg: TPQTokens.surfaceSoftBlue,
           fg: TPQTokens.brandInfoBlue,
+          enabled: hasInstitution,
         ),
         const SizedBox(height: 10),
         _portalCard(
@@ -413,6 +614,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.family_restroom_outlined,
           bg: TPQTokens.surfaceSoftGold,
           fg: TPQTokens.brandAmberText,
+          enabled: hasInstitution,
         ),
         const SizedBox(height: 10),
         _portalCard(
@@ -422,6 +624,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.school_outlined,
           bg: TPQTokens.surfaceSoftGray,
           fg: TPQTokens.brandEmeraldDeep,
+          enabled: hasInstitution,
         ),
       ],
     );
@@ -434,45 +637,59 @@ class _LoginScreenState extends State<LoginScreen> {
     required IconData icon,
     required Color bg,
     required Color fg,
+    required bool enabled,
   }) {
     return InkWell(
-      onTap: () => setState(() {
-        _chosenPortal = role;
-        _errorMsg = null;
-        _pinCtrl.clear();
-      }),
+      onTap: () {
+        if (!enabled) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Silakan klik "Daftarkan TPQ Baru" atau pulihkan data terlebih dahulu.'),
+            ),
+          );
+          return;
+        }
+        setState(() {
+          _chosenPortal = role;
+          _errorMsg = null;
+          _pinCtrl.clear();
+        });
+      },
       borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: TPQTokens.surfaceCard,
-          borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
-          border: Border.all(color: TPQTokens.borderCard),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(12),
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.55,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: TPQTokens.surfaceCard,
+            borderRadius: BorderRadius.circular(TPQTokens.radiusCard),
+            border: Border.all(color: TPQTokens.borderCard),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: fg),
               ),
-              child: Icon(icon, color: fg),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: const TextStyle(fontSize: 12, color: TPQTokens.textMuted)),
-                ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: const TextStyle(fontSize: 12, color: TPQTokens.textMuted)),
+                  ],
+                ),
               ),
-            ),
-            const Icon(Icons.arrow_forward_ios, size: 16, color: TPQTokens.brandEmeraldDeep),
-          ],
+              const Icon(Icons.arrow_forward_ios, size: 16, color: TPQTokens.brandEmeraldDeep),
+            ],
+          ),
         ),
       ),
     );

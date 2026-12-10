@@ -204,8 +204,16 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         await tester.pump();
 
-        expect(find.text('QALUNA'), findsOneWidget);
+        expect(find.text('Selamat Datang di QALUNA'), findsOneWidget);
+        expect(find.text('Masuk dengan Akun Google'), findsOneWidget);
+        expect(find.text('Daftarkan TPQ Baru'), findsOneWidget);
         expect(find.textContaining('Data Contoh'), findsNothing);
+
+        await tester.tap(find.text('Daftarkan TPQ Baru'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await tester.pump();
 
         final fields = find.byType(TextField);
         await tester.enterText(fields.at(0), 'TPQ Nurul Huda');
