@@ -12,6 +12,7 @@ import '../../services/report_pdf_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../services/wa_service.dart';
 import '../../theme/tpq_tokens.dart';
+import '../widgets/qaluna_icons.dart';
 import '../widgets/qaluna_widgets.dart';
 
 class UstadzShell extends StatefulWidget {
@@ -479,10 +480,9 @@ class _UstadzShellState extends State<UstadzShell> {
                   children: [
                     OutlinedButton.icon(
                       onPressed: _toggleRecordAudio,
-                      icon: Icon(
-                        _isRecording ? Icons.stop : Icons.mic,
-                        color: _isRecording ? TPQTokens.brandCoralText : null,
-                      ),
+                      icon: _isRecording
+                          ? const Icon(Icons.stop, color: TPQTokens.brandCoralText)
+                          : const QalunaVectorIcon(QalunaIconName.icRekamSuara, size: 20),
                       label: Text(
                         _isRecording
                             ? 'Stop Rekam'
@@ -560,7 +560,7 @@ class _UstadzShellState extends State<UstadzShell> {
                     flex: 2,
                     child: ElevatedButton.icon(
                       onPressed: () => _submitSetoran(sendWa: true),
-                      icon: const Icon(Icons.send),
+                      icon: const QalunaVectorIcon(QalunaIconName.icWhatsappKirim, size: 20),
                       label: const Text('Simpan & Kirim WA'),
                     ),
                   ),

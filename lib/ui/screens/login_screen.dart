@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../theme/tpq_tokens.dart';
+import '../widgets/qaluna_icons.dart';
 import '../widgets/qaluna_widgets.dart';
 import 'setup_wizard_screen.dart';
 
@@ -149,54 +151,80 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
     });
     try {
-      if (CloudSyncService.isConfigured) {
-        final user = await CloudSyncService.signInWithGoogle();
-        if (user == null) return;
-        final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
-        if (memberships.length == 1) {
-          final m = memberships.first;
-          if (_profile == null) {
-            await widget.repo.upsertProfile(
-              kodeTpq: m.kodeTpq,
-              namaTpq: m.namaTpq,
+      final webClientId = CloudSyncService.googleWebClientId;
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: webClientId.isEmpty ? null : webClientId,
+      );
+      final account = await googleSignIn.signIn();
+      if (account == null) return;
+
+      if (CloudSyncService.isConfigured && webClientId.isNotEmpty) {
+        try {
+          final auth = await account.authentication;
+          if (auth.idToken != null) {
+            final res = await CloudSyncService.client!.auth.signInWithIdToken(
+              provider: OAuthProvider.google,
+              idToken: auth.idToken!,
+              accessToken: auth.accessToken,
             );
+            final user = res.user;
+            if (user != null) {
+              final memberships = await CloudSyncService.fetchMembershipsForCurrentUser();
+              if (memberships.length == 1) {
+                final m = memberships.first;
+                if (_profile == null) {
+                  await widget.repo.upsertProfile(
+                    kodeTpq: m.kodeTpq,
+                    namaTpq: m.namaTpq,
+                  );
+                }
+                final role = QalunaRole.values.firstWhere(
+                  (r) => r.name == m.role,
+                  orElse: () => QalunaRole.wali,
+                );
+                await _completeLogin(LoginSession(
+                  role: role,
+                  tpqKode: m.kodeTpq,
+                  googleEmail: user.email,
+                ));
+                return;
+              }
+              if (mounted) {
+                setState(() {
+                  _googleEmailConnected = user.email;
+                  _errorMsg = memberships.isEmpty
+                      ? 'Akun ${user.email} terhubung. Silakan daftarkan TPQ baru atau pilih portal peran di bawah.'
+                      : 'Akun ${user.email} terdaftar di beberapa peran. Pilih portal di bawah.';
+                });
+              }
+              return;
+            }
           }
-          final role = QalunaRole.values.firstWhere(
-            (r) => r.name == m.role,
-            orElse: () => QalunaRole.wali,
-          );
-          await _completeLogin(LoginSession(
-            role: role,
-            tpqKode: m.kodeTpq,
-            googleEmail: user.email,
-          ));
+        } catch (cloudErr) {
+          if (mounted) {
+            setState(() {
+              _googleEmailConnected = account.email;
+              _errorMsg =
+                  'Akun Google ${account.email} terhubung di perangkat (OAuth Supabase belum aktif: ${cloudErr.toString().split('\n').first}). Gunakan tombol Email Cloud atau Portal Peran di bawah.';
+            });
+          }
           return;
         }
-        if (mounted) {
-          setState(() {
-            _googleEmailConnected = user.email;
-            _errorMsg = memberships.isEmpty
-                ? 'Akun ${user.email} terhubung. Silakan daftarkan TPQ baru atau pilih portal peran di bawah.'
-                : 'Akun ${user.email} terdaftar di beberapa peran. Pilih portal di bawah.';
-          });
-        }
-        return;
       }
 
-      // Direct Android Google Sign-In picker when Supabase cloud env is not yet bundled
-      final account = await GoogleSignIn(scopes: ['email', 'profile']).signIn();
-      if (account == null) return;
       if (mounted) {
         setState(() {
           _googleEmailConnected = account.email;
-          _errorMsg =
-              'Akun Google ${account.email} terhubung. Pilih portal peran atau daftarkan TPQ Anda di bawah.';
+          _errorMsg = CloudSyncService.isLoggedIn
+              ? 'Akun Google ${account.email} terhubung & Cloud Supabase aktif. Silakan daftarkan TPQ baru atau pilih portal peran di bawah.'
+              : 'Akun Google ${account.email} terhubung di perangkat. Untuk sync Cloud langsung tanpa sandi, aktifkan Google Provider di Supabase & isi GOOGLE_WEB_CLIENT_ID di .env.';
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() => _errorMsg =
-            'Login Google belum aktif di Google Cloud Console untuk perangkat ini. Silakan daftar TPQ atau masuk melalui Portal Peran di bawah.');
+            'Login Google gagal di perangkat (${e.toString().split('\n').first}). Silakan gunakan Masuk / Daftar Email Cloud atau Portal Peran di bawah.');
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -657,7 +685,7 @@ class _LoginScreenState extends State<LoginScreen> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: _submitting ? null : _showCloudEmailAuthDialog,
-              icon: const Icon(Icons.cloud_done_outlined, size: 20),
+              icon: const QalunaVectorIcon(QalunaIconName.icOfflineSync, size: 20),
               label: Text(
                 CloudSyncService.isLoggedIn
                     ? 'Cloud Aktif: ${CloudSyncService.client?.auth.currentUser?.email ?? "Terhubung"}'
@@ -703,7 +731,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _restoreFromBak,
-                        icon: const Icon(Icons.restore, size: 18),
+                        icon: const QalunaVectorIcon(QalunaIconName.icRecoveryKey, size: 18),
                         label: const Text('Pulihkan Data', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
@@ -711,7 +739,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _setupAsMentorDevice,
-                        icon: const Icon(Icons.group_work_outlined, size: 18),
+                        icon: const QalunaVectorIcon(QalunaIconName.icExcelImport, size: 18),
                         label: const Text('Impor Roster', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
@@ -736,9 +764,8 @@ class _LoginScreenState extends State<LoginScreen> {
           role: QalunaRole.kepala,
           title: 'Kepala / Admin / Bendahara',
           subtitle: 'Beranda lembaga, data santri & guru, infaq, kas, jadwal & cadangan',
-          icon: Icons.admin_panel_settings_outlined,
+          iconName: QalunaIconName.icRoleKepala,
           bg: TPQTokens.surfaceSoftEmerald,
-          fg: TPQTokens.brandGreenText,
           enabled: hasInstitution,
         ),
         const SizedBox(height: 10),
@@ -746,9 +773,8 @@ class _LoginScreenState extends State<LoginScreen> {
           role: QalunaRole.ustadz,
           title: 'Ustadz / Ustadzah Penyimak',
           subtitle: 'Absen cepat, catat mengaji 1 tangan, periksa pembantu & murajaah',
-          icon: Icons.menu_book_outlined,
+          iconName: QalunaIconName.icRoleUstadz,
           bg: TPQTokens.surfaceSoftBlue,
-          fg: TPQTokens.brandInfoBlue,
           enabled: hasInstitution,
         ),
         const SizedBox(height: 10),
@@ -756,9 +782,8 @@ class _LoginScreenState extends State<LoginScreen> {
           role: QalunaRole.wali,
           title: 'Wali Santri / Orang Tua',
           subtitle: 'Rapor harian, progres per ayat Juz 30/114 surat, piagam & bayar QRIS',
-          icon: Icons.family_restroom_outlined,
+          iconName: QalunaIconName.icRoleWali,
           bg: TPQTokens.surfaceSoftGold,
-          fg: TPQTokens.brandAmberText,
           enabled: hasInstitution,
         ),
         const SizedBox(height: 10),
@@ -766,9 +791,8 @@ class _LoginScreenState extends State<LoginScreen> {
           role: QalunaRole.mentor,
           title: 'Santri Senior / Mentor Sebaya',
           subtitle: 'Simak bacaan dasar adik kelas & kirim draf tervalidasi ke Ustadz',
-          icon: Icons.school_outlined,
+          iconName: QalunaIconName.icRoleMentor,
           bg: TPQTokens.surfaceSoftGray,
-          fg: TPQTokens.brandEmeraldDeep,
           enabled: hasInstitution,
         ),
       ],
@@ -779,9 +803,8 @@ class _LoginScreenState extends State<LoginScreen> {
     required QalunaRole role,
     required String title,
     required String subtitle,
-    required IconData icon,
+    required QalunaIconName iconName,
     required Color bg,
-    required Color fg,
     required bool enabled,
   }) {
     return InkWell(
@@ -819,7 +842,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   color: bg,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: fg),
+                child: Center(child: QalunaVectorIcon(iconName, size: 26)),
               ),
               const SizedBox(width: 12),
               Expanded(

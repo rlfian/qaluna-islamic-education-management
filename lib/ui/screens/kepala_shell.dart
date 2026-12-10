@@ -17,6 +17,7 @@ import '../../services/qris_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../services/wa_service.dart';
 import '../../theme/tpq_tokens.dart';
+import '../widgets/qaluna_icons.dart';
 import '../widgets/qaluna_widgets.dart';
 
 class KepalaShell extends StatefulWidget {
@@ -301,6 +302,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   label: 'Santri Hadir Hari Ini',
                   value: '${kpi.santriHadir}/${kpi.totalSantriAktif}',
                   icon: Icons.how_to_reg,
+                  customIcon: const QalunaVectorIcon(QalunaIconName.icKpiHadir, size: 20),
                   bgColor: TPQTokens.surfaceSoftEmerald,
                   accentColor: TPQTokens.brandGreenText,
                 ),
@@ -312,6 +314,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   value: '${kpi.setoranHariIni}',
                   badge: kpi.draftMenunggu > 0 ? '${kpi.draftMenunggu} DRAFT' : null,
                   icon: Icons.menu_book,
+                  customIcon: const QalunaVectorIcon(QalunaIconName.icKpiMengaji, size: 20),
                   bgColor: TPQTokens.surfaceSoftBlue,
                   accentColor: TPQTokens.brandInfoBlue,
                 ),
@@ -326,6 +329,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   label: 'Infaq Lunas Bulan Ini',
                   value: '${kpi.infaqLunas}/${kpi.infaqTotal}',
                   icon: Icons.payments_outlined,
+                  customIcon: const QalunaVectorIcon(QalunaIconName.icKpiInfaq, size: 20),
                   bgColor: TPQTokens.surfaceSoftGold,
                   accentColor: TPQTokens.brandAmberText,
                   onTap: () => setState(() => _tab = 2),
@@ -337,6 +341,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   label: 'Kelas Kosong',
                   value: '${kpi.kelasKosong}',
                   icon: Icons.warning_amber_rounded,
+                  customIcon: const QalunaVectorIcon(QalunaIconName.icKpiKelasKosong, size: 20),
                   bgColor: kpi.kelasKosong > 0 ? TPQTokens.surfaceSoftCoral : TPQTokens.surfaceCard,
                   accentColor: kpi.kelasKosong > 0 ? TPQTokens.brandCoralText : TPQTokens.textMuted,
                   onTap: () => setState(() => _tab = 4),
@@ -367,6 +372,7 @@ class _KepalaShellState extends State<KepalaShell> {
             title: 'Data Anak & Guru',
             subtitle: 'Tambah santri, atur PIN guru & impor CSV',
             icon: Icons.people_outline,
+            customIcon: const QalunaVectorIcon(QalunaIconName.icKontakHp, size: 24),
             iconBg: TPQTokens.surfaceSoftBlue,
             iconFg: TPQTokens.brandInfoBlue,
             onTap: () => setState(() => _tab = 1),
@@ -376,6 +382,7 @@ class _KepalaShellState extends State<KepalaShell> {
             title: 'Tagihan Infaq & Transfer',
             subtitle: 'Pengingat WA, QRIS & tandai lunas 1 ketuk',
             icon: Icons.payments_outlined,
+            customIcon: const QalunaVectorIcon(QalunaIconName.icQrisScan, size: 24),
             iconBg: TPQTokens.surfaceSoftEmerald,
             iconFg: TPQTokens.brandGreenText,
             onTap: () => setState(() => _tab = 2),
@@ -385,6 +392,7 @@ class _KepalaShellState extends State<KepalaShell> {
             title: 'Buku Uang Kas TPQ',
             subtitle: 'Catat pemasukan & belanja operasional TPQ',
             icon: Icons.menu_book_outlined,
+            customIcon: const QalunaVectorIcon(QalunaIconName.icBukuKas, size: 24),
             iconBg: TPQTokens.surfaceSoftGold,
             iconFg: TPQTokens.brandAmberText,
             onTap: () => setState(() => _tab = 3),
@@ -394,6 +402,7 @@ class _KepalaShellState extends State<KepalaShell> {
             title: 'Jadwal, Libur & Upload QRIS',
             subtitle: 'Atur libur, unggah gambar QRIS & cadangan',
             icon: Icons.calendar_month_outlined,
+            customIcon: const QalunaVectorIcon(QalunaIconName.icLiburTpq, size: 24),
             iconBg: TPQTokens.surfaceSoftBlue,
             iconFg: TPQTokens.brandEmeraldDeep,
             onTap: () => setState(() => _tab = 4),

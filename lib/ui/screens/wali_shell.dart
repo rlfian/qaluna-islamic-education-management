@@ -12,6 +12,7 @@ import '../../services/report_pdf_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../services/wa_service.dart';
 import '../../theme/tpq_tokens.dart';
+import '../widgets/qaluna_icons.dart';
 import '../widgets/qaluna_widgets.dart';
 
 class WaliShell extends StatefulWidget {
@@ -462,7 +463,7 @@ class _WaliShellState extends State<WaliShell> {
                   ),
                 );
               },
-              icon: const Icon(Icons.workspace_premium, size: 18),
+              icon: const QalunaVectorIcon(QalunaIconName.icPiagamKhatam, size: 20),
               label: const Text('Piagam PDF'),
             ),
           ],

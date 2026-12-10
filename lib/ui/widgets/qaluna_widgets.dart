@@ -270,6 +270,7 @@ class KpiCard extends StatelessWidget {
   final Color bgColor;
   final Color accentColor;
   final IconData icon;
+  final Widget? customIcon;
   final VoidCallback? onTap;
 
   const KpiCard({
@@ -277,6 +278,7 @@ class KpiCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.customIcon,
     this.badge,
     this.bgColor = TPQTokens.surfaceSoftEmerald,
     this.accentColor = TPQTokens.brandGreenText,
@@ -312,7 +314,7 @@ class KpiCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(icon, size: 16, color: accentColor),
+                customIcon ?? Icon(icon, size: 16, color: accentColor),
               ],
             ),
             const SizedBox(height: 8),
@@ -358,6 +360,7 @@ class FigcraftMenuRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
+  final Widget? customIcon;
   final Color iconBg;
   final Color iconFg;
   final VoidCallback onTap;
@@ -367,6 +370,7 @@ class FigcraftMenuRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.icon,
+    this.customIcon,
     required this.iconBg,
     required this.iconFg,
     required this.onTap,
@@ -393,7 +397,7 @@ class FigcraftMenuRow extends StatelessWidget {
                 color: iconBg,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: iconFg, size: 22),
+              child: Center(child: customIcon ?? Icon(icon, color: iconFg, size: 22)),
             ),
             const SizedBox(width: 12),
             Expanded(
