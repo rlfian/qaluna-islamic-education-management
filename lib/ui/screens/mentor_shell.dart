@@ -90,11 +90,14 @@ class _MentorShellState extends State<MentorShell> {
     if (files.isEmpty) return;
     final pf = files.first;
     if (pf.path == null) return;
-    final bytes = await File(pf.path!).readAsBytes();
-    final out = await BackupSyncService.importTpqRoster(
-      widget.repo.db,
-      utf8.decode(bytes),
-    );
+    final ({int ustadzCount, int santriCount}) out;
+    try {
+      final bytes = await File(pf.path!).readAsBytes();
+      out = await BackupSyncService.importTpqRoster(widget.repo.db, utf8.decode(bytes));
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'File ini bukan roster .tpqroster yang valid.');
+      return;
+    }
     await _refresh();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -138,7 +141,10 @@ class _MentorShellState extends State<MentorShell> {
       return;
     }
 
-    if (_selectedSantriId == null) return;
+    if (_selectedSantriId == null) {
+      await showActionMessage(context, 'Belum ada santri yang dipilih. Tambahkan atau pilih santri terlebih dahulu.');
+      return;
+    }
     await widget.repo.recordSetoran(
       santriId: _selectedSantriId!,
       metodeBacaan: _metode,

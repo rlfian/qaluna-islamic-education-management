@@ -756,3 +756,18 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
     );
   }
 }
+
+/// Explains why an action did not run. A dialog is used because a SnackBar is
+/// hidden behind open bottom sheets and dialogs.
+Future<void> showActionMessage(BuildContext context, String message, {String title = 'Periksa Kembali'}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+      ],
+    ),
+  );
+}

@@ -158,7 +158,10 @@ class _UstadzShellState extends State<UstadzShell> {
   }
 
   Future<void> _submitSetoran({required bool sendWa}) async {
-    if (_selectedSantriId == null) return;
+    if (_selectedSantriId == null) {
+      await showActionMessage(context, 'Belum ada santri yang dipilih. Tambahkan atau pilih santri terlebih dahulu.');
+      return;
+    }
     final santri = _santriList.firstWhere((s) => s['id'] == _selectedSantriId);
     final ustadzName = _ustadzList.isNotEmpty
         ? (_ustadzList.firstWhere(
@@ -666,10 +669,14 @@ class _UstadzShellState extends State<UstadzShell> {
     if (files.isEmpty) return;
     final pf = files.first;
     if (pf.path == null) return;
-    final bytes = await File(pf.path!).readAsBytes();
-    final drafts = BackupSyncService.parseAndVerifyTpqDraft(
-      utf8.decode(bytes),
-    );
+    final List<Map<String, dynamic>> drafts;
+    try {
+      final bytes = await File(pf.path!).readAsBytes();
+      drafts = BackupSyncService.parseAndVerifyTpqDraft(utf8.decode(bytes));
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'File ini bukan draf .tpqdraft yang valid.');
+      return;
+    }
     var out = await widget.repo.importTpqDrafts(drafts);
 
     // Handle temporary new santri from mentor device

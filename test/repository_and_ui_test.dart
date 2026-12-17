@@ -6,6 +6,7 @@ import 'package:qaluna_tpq/services/auth_service.dart';
 import 'package:qaluna_tpq/services/report_pdf_service.dart';
 import 'package:qaluna_tpq/services/tpq_repository.dart';
 import 'package:qaluna_tpq/ui/screens/login_screen.dart';
+import 'package:qaluna_tpq/ui/screens/setup_wizard_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -282,6 +283,33 @@ void main() {
 
         await db.close();
       });
+    });
+
+    testWidgets('Setup wizard shows a visible error when the first PIN is empty', (tester) async {
+      tester.view.physicalSize = const Size(360, 560);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late final TpqRepository repo;
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        repo = TpqRepository(await DatabaseHelper.openTestDatabase(databaseFactoryFfi));
+      });
+      await tester.pumpWidget(MaterialApp(
+        home: SetupWizardScreen(repo: repo, onCompleted: (_) {}, onRestoredNeedLogin: () {}),
+      ));
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Ali');
+      await tester.ensureVisible(fields.at(5));
+      await tester.enterText(fields.at(5), '1234');
+      final nextBtn = find.text('Simpan & Lanjut Tambah Santri');
+      await tester.ensureVisible(nextBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(nextBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('PIN wajib diisi').hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(fields.at(4)).focusNode!.hasFocus, isTrue);
+      await tester.runAsync(() => repo.db.close());
     });
 
     testWidgets('All 4 authenticated role sessions render cleanly', (tester) async {
