@@ -1709,6 +1709,16 @@ class _KepalaShellState extends State<KepalaShell> {
   Future<void> _showD6BackupRestoreSheet() async {
     final passCtrl = TextEditingController();
 
+    Future<({String name, String content})?> buildBackup(BuildContext ctx) async {
+      final pass = passCtrl.text.trim();
+      if (pass.length < 6) {
+        await showActionMessage(ctx, 'Isi sandi cadangan minimal 6 karakter.');
+        return null;
+      }
+      final content = await BackupSyncService.exportEncryptedTpqBak(widget.repo.db, passphrase: pass);
+      return (name: 'cadangan_${TpqRepository.todayYmd()}.tpqbak', content: content);
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1745,30 +1755,50 @@ class _KepalaShellState extends State<KepalaShell> {
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: () async {
-                          if (passCtrl.text.trim().length < 6) {
-                            await showActionMessage(ctx, 'Isi sandi cadangan minimal 6 karakter.');
-                            return;
-                          }
-                          final content = await BackupSyncService.exportEncryptedTpqBak(
-                            widget.repo.db,
-                            passphrase: passCtrl.text.trim(),
+                        onPressed: () => _guard.run(() async {
+                          final bak = await buildBackup(ctx);
+                          if (bak == null) return;
+                          final saved = await FilePicker.saveFile(
+                            fileName: bak.name,
+                            bytes: utf8.encode(bak.content),
                           );
+                          if (saved != null && ctx.mounted) {
+                            await showActionMessage(
+                              ctx,
+                              '${bak.name} tersimpan di HP. Salin juga ke tempat lain agar aman jika HP hilang.',
+                              title: 'Cadangan Tersimpan',
+                            );
+                          }
+                        }),
+                        icon: const Icon(Icons.save_alt),
+                        label: const Text('Simpan ke HP'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _guard.run(() async {
+                          final bak = await buildBackup(ctx);
+                          if (bak == null) return;
                           final dir = await getTemporaryDirectory();
-                          final file = File(p.join(dir.path, 'cadangan_${TpqRepository.todayYmd()}.tpqbak'));
-                          await file.writeAsString(content);
+                          final file = File(p.join(dir.path, bak.name));
+                          await file.writeAsString(bak.content);
                           await SharePlus.instance.share(
                             ShareParams(
                               files: [XFile(file.path)],
                               text: 'Cadangan Terenkripsi QALUNA',
                             ),
                           );
-                        },
-                        icon: const Icon(Icons.upload),
-                        label: const Text('Ekspor .tpqbak'),
+                        }),
+                        icon: const Icon(Icons.share),
+                        label: const Text('Bagikan'),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () async {

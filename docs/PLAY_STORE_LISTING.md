@@ -55,12 +55,14 @@ Rekaman suara dan presensi tidak dikirim ke server, jadi tidak dinyatakan.
 - Pesan kesalahan kini tampil tepat di kolom yang perlu diperbaiki
 - Memilih kontak wali tanpa meminta izin kontak
 - Menu Akun & Privasi, termasuk permintaan hapus akun
+- Cadangan bisa disimpan langsung ke HP
+- PIN Kepala wajib dibuat saat masuk di HP baru
 - Tampilan lebih rapi di layar kecil dan perbaikan sinkronisasi cloud
 </id>
 ```
 
 ## 5. Sebelum Menekan "Kirim untuk Ditinjau"
-- [x] Uji di HP lulus (Samsung A16, Android 16, 17 Des 2026, mode offline)
+- [x] Uji di HP lulus (Samsung A16, Android 16, 17 Des 2026, mode offline dan cloud)
 - [x] Perubahan sudah di-push (halaman privasi dibaca dari GitHub)
 - [ ] Rilis Produksi berisi 4 (1.0.2), bukan 3 (1.0.1)
 - [ ] Keamanan Data ditambah "Konten lain buatan pengguna"

@@ -260,6 +260,23 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _enterWithMembership(List<CloudMembership> group, String email) async {
     final m = group.first;
     final role = _roleFromName(m.role);
+    // Without a PIN, anyone holding this phone could create one after logout,
+    // so it is set before any TPQ data reaches the device.
+    if (role == QalunaRole.kepala && !await AuthService.hasKepalaPin()) {
+      if (!mounted) return;
+      final pin = await showCreatePinDialog(context, namaTpq: m.namaTpq);
+      if (pin == null) {
+        await CloudSyncService.signOut();
+        if (mounted) {
+          setState(() => _googleEmailConnected = null);
+          _showError('PIN Kepala wajib dibuat untuk membuka data ${m.namaTpq} di HP ini. Silakan masuk lagi.');
+        }
+        return;
+      }
+      await AuthService.setKepalaPin(pin);
+      if (!mounted) return;
+      setState(() => _hasKepalaPin = true);
+    }
     setState(() {
       _submitting = true;
       _errorMsg = null;
