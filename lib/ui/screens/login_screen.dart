@@ -96,6 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
   int? _selectedUstadzId;
   int? _selectedSantriId;
 
+  final _scrollCtrl = ScrollController();
   final _pinCtrl = TextEditingController();
   final _newPinCtrl = TextEditingController();
   final _mentorNamaCtrl = TextEditingController();
@@ -109,11 +110,25 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _pinCtrl.dispose();
     _newPinCtrl.dispose();
     _mentorNamaCtrl.dispose();
     _santriSearchCtrl.dispose();
     super.dispose();
+  }
+
+  void _showError(String message) {
+    setState(() => _errorMsg = message);
+    _revealError();
+  }
+
+  /// The banner sits at the top, so scroll there or the button looks dead.
+  void _revealError() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      _scrollCtrl.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   Future<void> _loadData() async {
@@ -159,8 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       if (!CloudSyncService.isConfigured || CloudSyncService.googleWebClientId.isEmpty) {
-        setState(() => _errorMsg =
-            'Login Google belum aktif pada build ini. Gunakan Portal Peran di bawah.');
+        _showError('Login Google belum aktif pada build ini. Gunakan Portal Peran di bawah.');
         return;
       }
       if (CloudSyncService.isLoggedIn) {
@@ -172,8 +186,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await _afterCloudAuth(user.email ?? '');
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMsg =
-            'Login Google gagal (${e.toString().split('\n').first}). Periksa koneksi internet lalu coba lagi.');
+        _showError('Login Google gagal (${e.toString().split('\n').first}). Periksa koneksi internet lalu coba lagi.');
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -207,6 +220,7 @@ class _LoginScreenState extends State<LoginScreen> {
               'Akun $email terhubung. Masuk ke Portal Kepala dengan PIN agar data TPQ ini tersimpan ke cloud.';
         }
       });
+      _revealError();
       return;
     }
 
@@ -256,8 +270,7 @@ class _LoginScreenState extends State<LoginScreen> {
       } catch (e) {
         if (await widget.repo.getProfile() == null) {
           if (mounted) {
-            setState(() => _errorMsg =
-                'Gagal mengunduh data ${m.namaTpq} (${e.toString().split('\n').first}). Periksa internet lalu coba lagi.');
+            _showError('Gagal mengunduh data ${m.namaTpq} (${e.toString().split('\n').first}). Periksa internet lalu coba lagi.');
           }
           return;
         }
@@ -310,8 +323,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       if (session == null) {
         if (mounted) {
-          setState(() => _errorMsg =
-              'Data Anda di ${m.namaTpq} belum lengkap di cloud. Minta Kepala TPQ membuka aplikasinya (dengan internet) agar data tersinkron, lalu coba lagi.');
+          _showError('Data Anda di ${m.namaTpq} belum lengkap di cloud. Minta Kepala TPQ membuka aplikasinya (dengan internet) agar data tersinkron, lalu coba lagi.');
         }
         return;
       }
@@ -325,7 +337,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Ustadz / Wali: join a TPQ with Kode Lembaga + registered WhatsApp number.
   Future<void> _showJoinTpqDialog() async {
     if (!CloudSyncService.isConfigured) {
-      setState(() => _errorMsg = 'Fitur cloud belum aktif pada build ini.');
+      _showError('Fitur cloud belum aktif pada build ini.');
       return;
     }
     if (!CloudSyncService.isLoggedIn) {
@@ -345,8 +357,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } catch (e) {
         if (mounted) {
-          setState(() => _errorMsg =
-              'Login Google gagal (${e.toString().split('\n').first}). Periksa koneksi internet lalu coba lagi.');
+          _showError('Login Google gagal (${e.toString().split('\n').first}). Periksa koneksi internet lalu coba lagi.');
         }
         return;
       } finally {
@@ -586,7 +597,13 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _restoreFromBak() async {
     final files = await FilePicker.pickFiles();
     if (files.isEmpty || files.first.path == null) return;
-    final raw = utf8.decode(await File(files.first.path!).readAsBytes());
+    final String raw;
+    try {
+      raw = utf8.decode(await File(files.first.path!).readAsBytes());
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'File ini bukan cadangan .tpqbak yang valid.');
+      return;
+    }
 
     if (!mounted) return;
     final passCtrl = TextEditingController();
@@ -661,7 +678,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!_hasKepalaPin) {
         final newPin = _newPinCtrl.text.trim();
         if (newPin.length < 4 || newPin.length > 6) {
-          setState(() => _errorMsg = 'Buat PIN Kepala baru (4-6 digit angka) terlebih dahulu.');
+          _showError('Buat PIN Kepala baru (4-6 digit angka) terlebih dahulu.');
           return;
         }
         await AuthService.setKepalaPin(newPin);
@@ -683,18 +700,18 @@ class _LoginScreenState extends State<LoginScreen> {
           ));
           return;
         }
-        setState(() => _errorMsg = 'Autentikasi biometrik dibatalkan atau gagal.');
+        _showError('Autentikasi biometrik dibatalkan atau gagal.');
         return;
       }
 
       final pin = _pinCtrl.text.trim();
       if (pin.isEmpty) {
-        setState(() => _errorMsg = 'Masukkan PIN Kepala TPQ.');
+        _showError('Masukkan PIN Kepala TPQ.');
         return;
       }
       final ok = await AuthService.verifyKepalaPin(pin);
       if (!ok) {
-        setState(() => _errorMsg = 'PIN Kepala TPQ salah. Silakan periksa kembali.');
+        _showError('PIN Kepala TPQ salah. Silakan periksa kembali.');
         return;
       }
       await _completeLogin(LoginSession(
@@ -709,12 +726,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _loginUstadz() async {
     if (_selectedUstadzId == null) {
-      setState(() => _errorMsg = 'Belum ada data Ustadz aktif. Tambahkan dari akun Kepala TPQ.');
+      _showError('Belum ada data Ustadz aktif. Tambahkan dari akun Kepala TPQ.');
       return;
     }
     final pin = _pinCtrl.text.trim();
     if (pin.isEmpty) {
-      setState(() => _errorMsg = 'Masukkan PIN Ustadz (atau PIN Kepala TPQ jika belum diatur).');
+      _showError('Masukkan PIN Ustadz (atau PIN Kepala TPQ jika belum diatur).');
       return;
     }
     setState(() {
@@ -729,7 +746,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ? await AuthService.verifyUstadzPin(uuid, pin)
           : await AuthService.verifyKepalaPin(pin);
       if (!ok) {
-        setState(() => _errorMsg = 'PIN Ustadz tidak cocok.');
+        _showError('PIN Ustadz tidak cocok.');
         return;
       }
       await _completeLogin(LoginSession(
@@ -746,21 +763,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _loginWali() async {
     if (_selectedSantriId == null) {
-      setState(() => _errorMsg = 'Belum ada data santri terdaftar.');
+      _showError('Belum ada data santri terdaftar.');
       return;
     }
     final s = _santriList.firstWhere((e) => e['id'] == _selectedSantriId);
     final wa = (s['no_wa_wali'] as String?) ?? '';
     final pinRapor = (s['pin_rapor'] as String?) ?? '';
     if (pinRapor.isEmpty && wa.length < 4) {
-      setState(() => _errorMsg =
-          'Nomor WA/PIN Rapor untuk ${s['nama']} belum diatur oleh pengurus TPQ.');
+      _showError('Nomor WA/PIN Rapor untuk ${s['nama']} belum diatur oleh pengurus TPQ.');
       return;
     }
 
     final input = _pinCtrl.text.trim();
     if (input.length != 4) {
-      setState(() => _errorMsg = 'Masukkan 4 angka terakhir nomor WA wali atau PIN Rapor.');
+      _showError('Masukkan 4 angka terakhir nomor WA wali atau PIN Rapor.');
       return;
     }
 
@@ -768,7 +784,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final matchesPin = pinRapor.isNotEmpty && input == pinRapor;
     final matchesWa = expectedWaLast4.isNotEmpty && input == expectedWaLast4;
     if (!matchesPin && !matchesWa) {
-      setState(() => _errorMsg = '4 angka verifikasi wali tidak cocok.');
+      _showError('4 angka verifikasi wali tidak cocok.');
       return;
     }
 
@@ -783,7 +799,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _loginMentor() async {
     final nama = _mentorNamaCtrl.text.trim();
     if (nama.isEmpty) {
-      setState(() => _errorMsg = 'Masukkan nama Santri Senior / Kakak Pembantu.');
+      _showError('Masukkan nama Santri Senior / Kakak Pembantu.');
       return;
     }
     setState(() {
@@ -796,7 +812,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final ok = await AuthService.verifyMentorAccessCode(code) ||
             await AuthService.verifyKepalaPin(code);
         if (!ok) {
-          setState(() => _errorMsg = 'Kode akses pembantu tidak cocok.');
+          _showError('Kode akses pembantu tidak cocok.');
           return;
         }
       }
@@ -842,6 +858,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 QalunaOverlapBody(
                   child: SingleChildScrollView(
+                    controller: _scrollCtrl,
                     padding: const EdgeInsets.all(20),
                     child: _chosenPortal == null
                         ? _buildWelcomeGateway(hasInstitution)

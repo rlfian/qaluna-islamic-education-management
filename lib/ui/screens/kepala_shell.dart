@@ -564,8 +564,14 @@ class _KepalaShellState extends State<KepalaShell> {
     if (files.isEmpty) return;
     final pf = files.first;
     if (pf.path == null) return;
-    final bytes = await File(pf.path!).readAsBytes();
-    final out = await widget.repo.importCsvSantri(utf8.decode(bytes));
+    final ({int imported, int skippedDuplicates}) out;
+    try {
+      final bytes = await File(pf.path!).readAsBytes();
+      out = await widget.repo.importCsvSantri(utf8.decode(bytes));
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'File CSV tidak dapat dibaca. Pilih file .csv yang benar.');
+      return;
+    }
     await _refresh();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -692,7 +698,10 @@ class _KepalaShellState extends State<KepalaShell> {
                     const Spacer(),
                     ElevatedButton(
                       onPressed: () async {
-                        if (namaCtrl.text.trim().isEmpty) return;
+                        if (namaCtrl.text.trim().isEmpty) {
+                          await showActionMessage(ctx, 'Nama santri wajib diisi.');
+                          return;
+                        }
                         final newId = await widget.repo.saveSantri(
                           id: existing?['id'] as int?,
                           nama: namaCtrl.text,
@@ -991,7 +1000,10 @@ class _KepalaShellState extends State<KepalaShell> {
   }
 
   Future<void> _showBayarDiMukaDialog() async {
-    if (_santriList.isEmpty) return;
+    if (_santriList.isEmpty) {
+      await showActionMessage(context, 'Tambahkan minimal 1 santri terlebih dahulu.');
+      return;
+    }
     var selectedSantriId = _santriList.first['id'] as int;
     var jumlahBulan = 3;
     await showDialog<void>(
@@ -1306,7 +1318,10 @@ class _KepalaShellState extends State<KepalaShell> {
             ElevatedButton(
               onPressed: () async {
                 final nom = int.tryParse(nomCtrl.text.trim()) ?? 0;
-                if (nom <= 0) return;
+                if (nom <= 0) {
+                  await showActionMessage(ctx, 'Isi nominal dengan angka lebih dari 0, tanpa titik.');
+                  return;
+                }
                 await widget.repo.addKasManual(
                   jenis: jenis,
                   kategori: katCtrl.text,
@@ -1671,7 +1686,10 @@ class _KepalaShellState extends State<KepalaShell> {
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: () async {
-                          if (passCtrl.text.trim().length < 6) return;
+                          if (passCtrl.text.trim().length < 6) {
+                            await showActionMessage(ctx, 'Isi sandi cadangan minimal 6 karakter.');
+                            return;
+                          }
                           final keyWords = BackupSyncService.generate12WordRecoveryKey();
                           final content = await BackupSyncService.exportEncryptedTpqBak(
                             widget.repo.db,
@@ -1696,18 +1714,31 @@ class _KepalaShellState extends State<KepalaShell> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () async {
-                          if (passCtrl.text.trim().length < 6) return;
+                          if (passCtrl.text.trim().length < 6) {
+                            await showActionMessage(ctx, 'Isi sandi cadangan minimal 6 karakter.');
+                            return;
+                          }
                           final picked = await FilePicker.pickFiles();
                           if (picked.isEmpty) return;
                           final pf = picked.first;
                           if (pf.path == null) return;
-                          final bytes = await File(pf.path!).readAsBytes();
-                          final raw = utf8.decode(bytes);
-                          final count = await BackupSyncService.restoreEncryptedTpqBak(
-                            widget.repo.db,
-                            bakJsonContent: raw,
-                            passphrase: passCtrl.text.trim(),
-                          );
+                          final int count;
+                          try {
+                            final bytes = await File(pf.path!).readAsBytes();
+                            count = await BackupSyncService.restoreEncryptedTpqBak(
+                              widget.repo.db,
+                              bakJsonContent: utf8.decode(bytes),
+                              passphrase: passCtrl.text.trim(),
+                            );
+                          } catch (_) {
+                            if (ctx.mounted) {
+                              await showActionMessage(
+                                ctx,
+                                'Cadangan gagal dipulihkan. Pastikan file .tpqbak dan sandinya benar.',
+                              );
+                            }
+                            return;
+                          }
                           if (ctx.mounted) Navigator.pop(ctx);
                           await _refresh();
                           if (mounted) {

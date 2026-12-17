@@ -9,6 +9,7 @@ import '../../services/backup_sync_service.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../theme/tpq_tokens.dart';
+import '../widgets/qaluna_widgets.dart';
 import 'login_screen.dart';
 
 /// Production 3-step Setup Wizard + Restore .tpqbak + Mentor Roster Import.
@@ -31,7 +32,16 @@ class SetupWizardScreen extends StatefulWidget {
 class _SetupWizardScreenState extends State<SetupWizardScreen> {
   int _step = 0;
   bool _saving = false;
-  String? _errorMsg;
+  String? _namaTpqError;
+  String? _pinError;
+  String? _pinConfirmError;
+  String? _santriNamaError;
+
+  final _scrollCtrl = ScrollController();
+  final _namaTpqFocus = FocusNode();
+  final _pinFocus = FocusNode();
+  final _pinConfirmFocus = FocusNode();
+  final _santriNamaFocus = FocusNode();
 
   final _namaTpqCtrl = TextEditingController();
   final _namaKepalaCtrl = TextEditingController();
@@ -51,6 +61,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
+    _namaTpqFocus.dispose();
+    _pinFocus.dispose();
+    _pinConfirmFocus.dispose();
+    _santriNamaFocus.dispose();
     _namaTpqCtrl.dispose();
     _namaKepalaCtrl.dispose();
     _alamatCtrl.dispose();
@@ -65,28 +80,49 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     super.dispose();
   }
 
+  /// Moves to the field that needs fixing so the error is never off-screen.
+  void _revealField(FocusNode node) {
+    node.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = node.context;
+      if (ctx == null || !ctx.mounted) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 250),
+      );
+    });
+  }
+
+  void _goToStep(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() => _step = step);
+    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
+  }
+
   Future<void> _saveStep1() async {
     final namaTpq = _namaTpqCtrl.text.trim();
     final pin = _pinKepalaCtrl.text.trim();
     final confirm = _pinConfirmCtrl.text.trim();
 
-    if (namaTpq.isEmpty) {
-      setState(() => _errorMsg = 'Nama TPQ / Rumah Tahfidz wajib diisi.');
-      return;
-    }
-    if (pin.length < 4 || pin.length > 6 || int.tryParse(pin) == null) {
-      setState(() => _errorMsg = 'PIN Kepala TPQ harus 4–6 digit angka.');
-      return;
-    }
-    if (pin != confirm) {
-      setState(() => _errorMsg = 'Konfirmasi PIN Kepala tidak sama.');
-      return;
-    }
+    final namaError = namaTpq.isEmpty ? 'Nama TPQ wajib diisi' : null;
+    final pinError = pin.isEmpty
+        ? 'PIN wajib diisi (4-6 digit angka)'
+        : (RegExp(r'^\d{4,6}$').hasMatch(pin) ? null : 'PIN harus 4-6 digit angka');
+    final confirmError = confirm.isEmpty
+        ? 'Ulangi PIN yang sama'
+        : (pinError == null && pin != confirm ? 'PIN tidak sama' : null);
 
     setState(() {
-      _errorMsg = null;
-      _saving = true;
+      _namaTpqError = namaError;
+      _pinError = pinError;
+      _pinConfirmError = confirmError;
     });
+    if (namaError != null) return _revealField(_namaTpqFocus);
+    if (pinError != null) return _revealField(_pinFocus);
+    if (confirmError != null) return _revealField(_pinConfirmFocus);
+
+    setState(() => _saving = true);
     try {
       await AuthService.setKepalaPin(pin);
       await widget.repo.upsertProfile(
@@ -100,7 +136,9 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       if (existingUstadz.isEmpty && _ustadzCtrl.text.trim().isNotEmpty) {
         await widget.repo.saveUstadz(nama: _ustadzCtrl.text.trim());
       }
-      if (mounted) setState(() => _step = 1);
+      if (mounted) _goToStep(1);
+    } catch (e) {
+      if (mounted) await showActionMessage(context, 'Gagal menyimpan profil TPQ: $e', title: 'Gagal Menyimpan');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -108,11 +146,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
   Future<void> _addQuickSantri() async {
     if (_santriNamaCtrl.text.trim().isEmpty) {
-      setState(() => _errorMsg = 'Nama santri tidak boleh kosong.');
+      setState(() => _santriNamaError = 'Nama santri wajib diisi');
+      _revealField(_santriNamaFocus);
       return;
     }
     setState(() {
-      _errorMsg = null;
+      _santriNamaError = null;
       _saving = true;
     });
     try {
@@ -133,6 +172,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           const SnackBar(content: Text('Santri berhasil ditambahkan')),
         );
       }
+    } catch (e) {
+      if (mounted) await showActionMessage(context, 'Gagal menyimpan santri: $e', title: 'Gagal Menyimpan');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -168,9 +209,14 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     if (files.isEmpty) return;
     final pf = files.first;
     if (pf.path == null) return;
-    final bytes = await File(pf.path!).readAsBytes();
-    final csv = utf8.decode(bytes);
-    final imported = await widget.repo.importCsvSantri(csv);
+    final ({int imported, int skippedDuplicates}) imported;
+    try {
+      final bytes = await File(pf.path!).readAsBytes();
+      imported = await widget.repo.importCsvSantri(utf8.decode(bytes));
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'File CSV tidak dapat dibaca. Pilih file .csv yang benar.');
+      return;
+    }
     setState(() => _addedSantriCount += imported.imported);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -186,7 +232,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   Future<void> _restoreFromBak() async {
     final files = await FilePicker.pickFiles();
     if (files.isEmpty || files.first.path == null) return;
-    final raw = utf8.decode(await File(files.first.path!).readAsBytes());
+    final String raw;
+    try {
+      raw = utf8.decode(await File(files.first.path!).readAsBytes());
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'File ini bukan cadangan .tpqbak yang valid.');
+      return;
+    }
 
     if (!mounted) return;
     final passCtrl = TextEditingController();
@@ -276,6 +328,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           googleEmail: CloudSyncService.client?.auth.currentUser?.email,
         ));
       }
+    } catch (e) {
+      if (mounted) await showActionMessage(context, 'Gagal menyelesaikan pendaftaran: $e', title: 'Gagal Menyimpan');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -286,6 +340,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
+          controller: _scrollCtrl,
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,23 +381,6 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              if (_errorMsg != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: TPQTokens.surfaceSoftCoral,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _errorMsg!,
-                    style: const TextStyle(
-                      color: TPQTokens.brandCoralText,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
               if (_step == 0) ...[
                 const Text(
                   '1. Profil Lembaga & PIN Kepala TPQ',
@@ -351,9 +389,14 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _namaTpqCtrl,
-                  decoration: const InputDecoration(
+                  focusNode: _namaTpqFocus,
+                  onChanged: (_) {
+                    if (_namaTpqError != null) setState(() => _namaTpqError = null);
+                  },
+                  decoration: InputDecoration(
                     labelText: 'Nama TPQ / Rumah Tahfidz *',
                     hintText: 'Contoh: TPQ Al-Ikhlas',
+                    errorText: _namaTpqError,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -386,28 +429,37 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   onChanged: (v) => setState(() => _metodeDefault = v ?? 'IQRO'),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _pinKepalaCtrl,
-                        keyboardType: TextInputType.number,
-                        obscureText: true,
-                        maxLength: 6,
-                        decoration: const InputDecoration(labelText: 'Buat PIN Kepala (4-6 digit) *'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _pinConfirmCtrl,
-                        keyboardType: TextInputType.number,
-                        obscureText: true,
-                        maxLength: 6,
-                        decoration: const InputDecoration(labelText: 'Ulangi PIN *'),
-                      ),
-                    ),
-                  ],
+                TextField(
+                  controller: _pinKepalaCtrl,
+                  focusNode: _pinFocus,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  obscureText: true,
+                  maxLength: 6,
+                  onChanged: (_) {
+                    if (_pinError != null) setState(() => _pinError = null);
+                  },
+                  onSubmitted: (_) => _pinConfirmFocus.requestFocus(),
+                  decoration: InputDecoration(
+                    labelText: 'Buat PIN Kepala (4-6 digit) *',
+                    errorText: _pinError,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _pinConfirmCtrl,
+                  focusNode: _pinConfirmFocus,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  obscureText: true,
+                  maxLength: 6,
+                  onChanged: (_) {
+                    if (_pinConfirmError != null) setState(() => _pinConfirmError = null);
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Ulangi PIN Kepala *',
+                    errorText: _pinConfirmError,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -450,7 +502,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _santriNamaCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama Santri *'),
+                  focusNode: _santriNamaFocus,
+                  onChanged: (_) {
+                    if (_santriNamaError != null) setState(() => _santriNamaError = null);
+                  },
+                  decoration: InputDecoration(labelText: 'Nama Santri *', errorText: _santriNamaError),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -504,12 +560,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 Row(
                   children: [
                     TextButton(
-                      onPressed: () => setState(() => _step = 0),
+                      onPressed: () => _goToStep(0),
                       child: const Text('Kembali'),
                     ),
                     const Spacer(),
                     ElevatedButton(
-                      onPressed: () => setState(() => _step = 2),
+                      onPressed: () => _goToStep(2),
                       child: const Text('Lanjut Pengaturan Infaq'),
                     ),
                   ],
@@ -532,7 +588,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 Row(
                   children: [
                     TextButton(
-                      onPressed: () => setState(() => _step = 1),
+                      onPressed: () => _goToStep(1),
                       child: const Text('Kembali'),
                     ),
                     const Spacer(),
