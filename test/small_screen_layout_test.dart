@@ -215,6 +215,40 @@ void main() {
     });
   }
 
+  testWidgets('create-PIN dialog rejects empty and mismatched PINs', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => result = await showCreatePinDialog(context, namaTpq: 'TPQ A'),
+          child: const Text('buka'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('buka'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+
+    await tester.enterText(fields.at(1), '1234');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('PIN wajib diisi').hitTestable(), findsOneWidget);
+
+    await tester.enterText(fields.at(0), '4321');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN tidak sama').hitTestable(), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.enterText(fields.at(1), '4321');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(result, '4321');
+  });
+
   test('saving one setting keeps the others', () async {
     final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
     final repo = TpqRepository(db);

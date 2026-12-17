@@ -97,3 +97,63 @@ Future<({int mulai, int selesai})?> showRangeDialog(
     ),
   );
 }
+
+/// Asks the Kepala to create the PIN for this phone. Returns null on cancel.
+Future<String?> showCreatePinDialog(BuildContext context, {required String namaTpq}) {
+  final pinCtrl = TextEditingController();
+  final ulangiCtrl = TextEditingController();
+  String? pinError;
+  String? ulangiError;
+  return showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setD) => AlertDialog(
+        title: const Text('Buat PIN Kepala'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('PIN ini melindungi data $namaTpq di HP ini.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: InputDecoration(labelText: 'PIN Baru (4-6 digit)', errorText: pinError, errorMaxLines: 2),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: ulangiCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: InputDecoration(labelText: 'Ulangi PIN', errorText: ulangiError),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          ElevatedButton(
+            onPressed: () {
+              final pin = pinCtrl.text.trim();
+              final valid = RegExp(r'^\d{4,6}$').hasMatch(pin);
+              final sama = pin == ulangiCtrl.text.trim();
+              if (!valid || !sama) {
+                setD(() {
+                  pinError = valid ? null : 'PIN wajib diisi (4-6 digit angka)';
+                  ulangiError = valid && !sama ? 'PIN tidak sama' : null;
+                });
+                return;
+              }
+              Navigator.pop(ctx, pin);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
