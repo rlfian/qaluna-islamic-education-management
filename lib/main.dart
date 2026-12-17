@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/database_helper.dart';
@@ -12,13 +13,27 @@ import 'ui/screens/mentor_shell.dart';
 import 'ui/screens/ustadz_shell.dart';
 import 'ui/screens/wali_shell.dart';
 
+final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A failed tap must never look like a dead button.
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Unhandled error: $error\n$stack');
+    _messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Terjadi kesalahan. Silakan coba lagi.')));
+    return true;
+  };
   await CloudSyncService.initializeIfConfigured();
   final db = await DatabaseHelper.instance.database;
   final repo = TpqRepository(db);
   TpqRepository.onCloudSync = CloudSyncService.syncLocalToCloudInBackground;
-  await repo.cleanupExpiredAudioFiles();
+  try {
+    await repo.cleanupExpiredAudioFiles();
+  } catch (e) {
+    debugPrint('Audio cleanup failed: $e');
+  }
   runApp(QalunaApp(repo: repo));
 }
 
@@ -37,6 +52,7 @@ class QalunaApp extends StatelessWidget {
     return MaterialApp(
       title: 'QALUNA Islamic Education Management System',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messengerKey,
       theme: buildQalunaTheme(),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

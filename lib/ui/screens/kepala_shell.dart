@@ -4,7 +4,6 @@ import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -15,6 +14,7 @@ import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/qris_service.dart';
 import '../../services/cloud_sync_service.dart';
+import '../../services/contact_picker_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../services/wa_service.dart';
 import '../../theme/tpq_tokens.dart';
@@ -53,6 +53,7 @@ class _KepalaShellState extends State<KepalaShell> {
   String _santriQuery = '';
   String _infaqQuery = '';
   bool _onlyUnpaid = false;
+  final _guard = TapGuard();
 
   @override
   void initState() {
@@ -131,7 +132,7 @@ class _KepalaShellState extends State<KepalaShell> {
           decoration: const InputDecoration(labelText: 'Masukkan PIN Bendahara'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           ElevatedButton(
             onPressed: () {
               final h = sha256.convert(utf8.encode(pinCtrl.text.trim())).toString();
@@ -212,8 +213,9 @@ class _KepalaShellState extends State<KepalaShell> {
   Future<void> _showQuickFabActions() async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -478,7 +480,8 @@ class _KepalaShellState extends State<KepalaShell> {
               ),
               if (_a2SubTab == 0) ...[
                 const SizedBox(height: 8),
-                TextField(
+                TextFormField(
+                  initialValue: _santriQuery,
                   decoration: const InputDecoration(
                     hintText: 'Cari nama santri...',
                     prefixIcon: Icon(Icons.search),
@@ -492,7 +495,7 @@ class _KepalaShellState extends State<KepalaShell> {
         Expanded(
           child: _a2SubTab == 0
               ? (filteredSantri.isEmpty
-                  ? Padding(
+                  ? SingleChildScrollView(
                       padding: const EdgeInsets.all(16),
                       child: EmptyStateCard(
                         icon: Icons.school_outlined,
@@ -608,7 +611,7 @@ class _KepalaShellState extends State<KepalaShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  existing == null ? 'D2 • Tambah Santri Baru' : 'D2 • Ubah Data Santri',
+                  existing == null ? 'Tambah Santri Baru' : 'Ubah Data Santri',
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 12),
@@ -628,18 +631,16 @@ class _KepalaShellState extends State<KepalaShell> {
                     const SizedBox(width: 8),
                     OutlinedButton(
                       onPressed: () async {
-                        if (await FlutterContacts.requestPermission(readonly: true)) {
-                          final c = await FlutterContacts.openExternalPick();
-                          if (c != null) {
-                            final full = await FlutterContacts.getContact(c.id);
-                            setModalState(() {
-                              if (waliCtrl.text.isEmpty) {
-                                waliCtrl.text = full?.displayName ?? c.displayName;
-                              }
-                              if (full != null && full.phones.isNotEmpty) {
-                                waCtrl.text = full.phones.first.number;
-                              }
-                            });
+                        try {
+                          final c = await ContactPickerService.pickPhone();
+                          if (c == null) return;
+                          setModalState(() {
+                            if (waliCtrl.text.isEmpty) waliCtrl.text = c.name;
+                            waCtrl.text = c.phone;
+                          });
+                        } catch (_) {
+                          if (ctx.mounted) {
+                            await showActionMessage(ctx, 'Kontak tidak dapat dibuka. Ketik nomor WA secara manual.');
                           }
                         }
                       },
@@ -651,6 +652,7 @@ class _KepalaShellState extends State<KepalaShell> {
                 TextField(controller: levelCtrl, decoration: const InputDecoration(labelText: 'Level Bacaan')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: statusInfaq,
                   decoration: const InputDecoration(labelText: 'Kategori Tarif Infaq'),
                   items: const [
@@ -689,6 +691,23 @@ class _KepalaShellState extends State<KepalaShell> {
                     if (existing != null)
                       TextButton(
                         onPressed: () async {
+                          final yes = await showDialog<bool>(
+                            context: ctx,
+                            builder: (c) => AlertDialog(
+                              title: const Text('Nonaktifkan Santri?'),
+                              content: Text(
+                                '${existing['nama']} tidak akan tampil lagi di daftar santri, absen, dan tagihan baru.',
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(c, true),
+                                  child: const Text('Nonaktifkan'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (yes != true) return;
                           await widget.repo.deactivateSantri(existing['id'] as int);
                           if (ctx.mounted) Navigator.pop(ctx);
                           await _refresh();
@@ -697,9 +716,16 @@ class _KepalaShellState extends State<KepalaShell> {
                       ),
                     const Spacer(),
                     ElevatedButton(
-                      onPressed: () async {
-                        if (namaCtrl.text.trim().isEmpty) {
-                          await showActionMessage(ctx, 'Nama santri wajib diisi.');
+                      onPressed: () => _guard.run(() async {
+                        final pinRapor = pinCtrl.text.trim();
+                        final problem = namaCtrl.text.trim().isEmpty
+                            ? 'Nama santri wajib diisi.'
+                            : waNumberProblem(waCtrl.text) ??
+                                (pinRapor.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(pinRapor)
+                                    ? 'PIN Rapor harus 4 digit angka, atau kosongkan.'
+                                    : null);
+                        if (problem != null) {
+                          await showActionMessage(ctx, problem);
                           return;
                         }
                         final newId = await widget.repo.saveSantri(
@@ -720,7 +746,7 @@ class _KepalaShellState extends State<KepalaShell> {
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                         await _refresh();
-                      },
+                      }),
                       child: const Text('Simpan'),
                     ),
                   ],
@@ -772,11 +798,16 @@ class _KepalaShellState extends State<KepalaShell> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           ElevatedButton(
-            onPressed: () async {
-              if (namaCtrl.text.trim().isEmpty) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Nama Ustadz wajib diisi')),
-                );
+            onPressed: () => _guard.run(() async {
+              final pin = pinCtrl.text.trim();
+              final problem = namaCtrl.text.trim().isEmpty
+                  ? 'Nama Ustadz wajib diisi.'
+                  : waNumberProblem(waCtrl.text) ??
+                      (pin.isNotEmpty && !RegExp(r'^\d{4,6}$').hasMatch(pin)
+                          ? 'PIN Login Ustadz harus 4-6 digit angka, atau kosongkan.'
+                          : null);
+              if (problem != null) {
+                await showActionMessage(ctx, problem);
                 return;
               }
               final uid = await widget.repo.saveUstadz(
@@ -785,16 +816,16 @@ class _KepalaShellState extends State<KepalaShell> {
                 noWa: waCtrl.text,
                 spesialisasi: specCtrl.text,
               );
-              if (pinCtrl.text.trim().length >= 4) {
+              if (pin.isNotEmpty) {
                 final uList = await widget.repo.listUstadz(activeOnly: false);
                 final saved = uList.where((u) => u['id'] == uid).firstOrNull;
                 if (saved != null) {
-                  await AuthService.setUstadzPin(saved['uuid'] as String, pinCtrl.text.trim());
+                  await AuthService.setUstadzPin(saved['uuid'] as String, pin);
                 }
               }
               if (ctx.mounted) Navigator.pop(ctx);
               await _refresh();
-            },
+            }),
             child: const Text('Simpan'),
           ),
         ],
@@ -813,7 +844,8 @@ class _KepalaShellState extends State<KepalaShell> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
+                      initialValue: _infaqQuery,
                       decoration: const InputDecoration(
                         hintText: 'Cari 3 digit kode unik / nama...',
                         prefixIcon: Icon(Icons.search),
@@ -878,7 +910,7 @@ class _KepalaShellState extends State<KepalaShell> {
         ),
         Expanded(
           child: _tagihanList.isEmpty
-              ? Padding(
+              ? SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: EmptyStateCard(
                     icon: Icons.receipt_long_outlined,
@@ -937,7 +969,9 @@ class _KepalaShellState extends State<KepalaShell> {
                               ],
                             ),
                             const SizedBox(height: 10),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 if (!isLunas) ...[
                                   ElevatedButton.icon(
@@ -948,7 +982,6 @@ class _KepalaShellState extends State<KepalaShell> {
                                     icon: const Icon(Icons.check_circle_outline, size: 18),
                                     label: const Text('LUNAS'),
                                   ),
-                                  const SizedBox(width: 8),
                                   OutlinedButton.icon(
                                     onPressed: () => _sendWaInfaqReminder(t),
                                     icon: const Icon(Icons.chat_outlined, size: 18),
@@ -993,7 +1026,7 @@ class _KepalaShellState extends State<KepalaShell> {
     if (!ok && mounted) {
       await Clipboard.setData(ClipboardData(text: msg));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nomor WA wali kosong; pesan disalin ke clipboard')),
+        const SnackBar(content: Text('Nomor WA wali kosong atau WhatsApp tidak dapat dibuka. Pesan disalin.')),
       );
     }
     await _refresh();
@@ -1011,10 +1044,12 @@ class _KepalaShellState extends State<KepalaShell> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDState) => AlertDialog(
           title: const Text('Bayar Di Muka (Multi-Bulan)'),
-          content: Column(
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<int>(
+                isExpanded: true,
                 initialValue: selectedSantriId,
                 decoration: const InputDecoration(labelText: 'Pilih Santri'),
                 items: _santriList
@@ -1024,6 +1059,7 @@ class _KepalaShellState extends State<KepalaShell> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
+                isExpanded: true,
                 initialValue: jumlahBulan,
                 decoration: const InputDecoration(labelText: 'Jumlah Bulan Ke Depan'),
                 items: const [
@@ -1034,6 +1070,7 @@ class _KepalaShellState extends State<KepalaShell> {
                 onChanged: (v) => setDState(() => jumlahBulan = v ?? 3),
               ),
             ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
@@ -1089,7 +1126,7 @@ class _KepalaShellState extends State<KepalaShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'D3 • Smart Paste Mutasi & Uji QRIS Rp1.000',
+                  'Smart Paste Mutasi & Uji QRIS Rp1.000',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 10),
@@ -1110,6 +1147,15 @@ class _KepalaShellState extends State<KepalaShell> {
                       openBills,
                     );
                     setModalState(() => matches = found);
+                    if (found.isEmpty && ctx.mounted) {
+                      await showActionMessage(
+                        ctx,
+                        pasteCtrl.text.trim().isEmpty
+                            ? 'Tempel teks mutasi bank terlebih dahulu.'
+                            : 'Tidak ada tagihan terbuka yang cocok dengan nominal di teks ini.',
+                        title: 'Belum Ada yang Cocok',
+                      );
+                    }
                   },
                   icon: const Icon(Icons.search),
                   label: const Text('Cocokkan Nominal Unik'),
@@ -1170,7 +1216,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   ),
                 ] else
                   const Text(
-                    'String EMVCo QRIS Statis belum diisi/valid di tab Jadwal & Cadangan. Saat ini mode QRIS Statis Aman aktif.',
+                    'Uji pindai belum tersedia karena kode QRIS belum diisi di tab Cadangan > Pengaturan QRIS. Gambar QRIS biasa tetap bisa dipakai.',
                     style: TextStyle(fontSize: 12, color: TPQTokens.textMuted),
                   ),
               ],
@@ -1289,8 +1335,9 @@ class _KepalaShellState extends State<KepalaShell> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDState) => AlertDialog(
-          title: const Text('D4 • Catat Transaksi Kas'),
-          content: Column(
+          title: const Text('Catat Transaksi Kas'),
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SegmentedButton<String>(
@@ -1312,14 +1359,15 @@ class _KepalaShellState extends State<KepalaShell> {
               const SizedBox(height: 10),
               TextField(controller: ketCtrl, decoration: const InputDecoration(labelText: 'Keterangan')),
             ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             ElevatedButton(
-              onPressed: () async {
-                final nom = int.tryParse(nomCtrl.text.trim()) ?? 0;
+              onPressed: () => _guard.run(() async {
+                final nom = int.tryParse(nomCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
                 if (nom <= 0) {
-                  await showActionMessage(ctx, 'Isi nominal dengan angka lebih dari 0, tanpa titik.');
+                  await showActionMessage(ctx, 'Isi nominal dengan angka lebih dari 0.');
                   return;
                 }
                 await widget.repo.addKasManual(
@@ -1330,7 +1378,7 @@ class _KepalaShellState extends State<KepalaShell> {
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 await _refresh();
-              },
+              }),
               child: const Text('Simpan'),
             ),
           ],
@@ -1347,7 +1395,8 @@ class _KepalaShellState extends State<KepalaShell> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDState) => AlertDialog(
           title: const Text('Pengaturan Kunci Keuangan & Backup'),
-          content: Column(
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SwitchListTile(
@@ -1365,14 +1414,21 @@ class _KepalaShellState extends State<KepalaShell> {
                   decoration: const InputDecoration(labelText: 'Atur PIN Baru (4-6 digit)'),
                 ),
             ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             ElevatedButton(
               onPressed: () async {
                 final prefs = await SharedPreferences.getInstance();
-                if (enabled && pinCtrl.text.trim().length >= 4) {
-                  final hash = sha256.convert(utf8.encode(pinCtrl.text.trim())).toString();
+                final pin = pinCtrl.text.trim();
+                final needsPin = pin.isNotEmpty || prefs.getString('qaluna_app_lock_pin_hash') == null;
+                if (enabled && needsPin && !RegExp(r'^\d{4,6}$').hasMatch(pin)) {
+                  if (ctx.mounted) await showActionMessage(ctx, 'Atur PIN kunci 4-6 digit angka.');
+                  return;
+                }
+                if (enabled && pin.isNotEmpty) {
+                  final hash = sha256.convert(utf8.encode(pin)).toString();
                   await prefs.setString('qaluna_app_lock_pin_hash', hash);
                 }
                 await widget.repo.upsertProfile(
@@ -1387,6 +1443,7 @@ class _KepalaShellState extends State<KepalaShell> {
                   qrisImagePath: _profile?['qris_image_path'] as String?,
                   appLockEnabled: enabled,
                 );
+                _financeUnlocked = !enabled;
                 if (ctx.mounted) Navigator.pop(ctx);
                 await _refresh();
               },
@@ -1462,6 +1519,10 @@ class _KepalaShellState extends State<KepalaShell> {
                 onPressed: () async {
                   await widget.repo.markHariLiburGlobal(TpqRepository.todayYmd());
                   await _refresh();
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Hari ini ditandai libur untuk semua kelas')),
+                  );
                 },
                 icon: const Icon(Icons.event_busy),
                 label: const Text('Libur TPQ Global'),
@@ -1517,6 +1578,7 @@ class _KepalaShellState extends State<KepalaShell> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: hariKe,
                   decoration: const InputDecoration(labelText: 'Hari'),
                   items: const [
@@ -1544,6 +1606,7 @@ class _KepalaShellState extends State<KepalaShell> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: ustadzId,
                   decoration: const InputDecoration(labelText: 'Ustadz Utama'),
                   items: _ustadzList
@@ -1557,18 +1620,28 @@ class _KepalaShellState extends State<KepalaShell> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             ElevatedButton(
-              onPressed: () async {
+              onPressed: () => _guard.run(() async {
+                final jam = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+                final problem = kelasCtrl.text.trim().isEmpty
+                    ? 'Nama kelas wajib diisi.'
+                    : !jam.hasMatch(jamMulaiCtrl.text.trim()) || !jam.hasMatch(jamSelesaiCtrl.text.trim())
+                        ? 'Tulis jam dengan format 16:00.'
+                        : null;
+                if (problem != null) {
+                  await showActionMessage(ctx, problem);
+                  return;
+                }
                 await widget.repo.saveJadwal(
                   hariKe: hariKe,
-                  jamMulai: jamMulaiCtrl.text,
-                  jamSelesai: jamSelesaiCtrl.text,
+                  jamMulai: jamMulaiCtrl.text.trim(),
+                  jamSelesai: jamSelesaiCtrl.text.trim(),
                   namaKelas: kelasCtrl.text,
                   ruangan: ruangCtrl.text,
                   ustadzUtamaId: ustadzId,
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 await _refresh();
-              },
+              }),
               child: const Text('Simpan'),
             ),
           ],
@@ -1584,8 +1657,9 @@ class _KepalaShellState extends State<KepalaShell> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDState) => AlertDialog(
-          title: const Text('D5 • Pilih Ustadz Pengganti'),
+          title: const Text('Pilih Ustadz Pengganti'),
           content: DropdownButtonFormField<int?>(
+            isExpanded: true,
             initialValue: penggantiId,
             decoration: const InputDecoration(labelText: 'Ustadz Pengganti'),
             items: _ustadzList
@@ -1605,15 +1679,23 @@ class _KepalaShellState extends State<KepalaShell> {
                   ustadzPenggantiId: penggantiId,
                   catatan: 'Ustadz utama izin',
                 );
+                var terkirim = true;
                 if (penggantiId != null) {
                   final u = _ustadzList.firstWhere((e) => e['id'] == penggantiId);
-                  await WaService.openWhatsAppChat(
+                  terkirim = await WaService.openWhatsAppChat(
                     u['no_wa'] as String?,
                     "Assalamu'alaikum ${u['nama']}, mohon bantuan menggantikan kelas ${kelasRow['nama_kelas']} pukul ${kelasRow['jam_mulai']} hari ini.",
                   );
                 }
                 if (ctx.mounted) Navigator.pop(ctx);
                 await _refresh();
+                if (!terkirim && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Pengganti tersimpan. Nomor WA Ustadz belum diisi, kabari secara manual.'),
+                    ),
+                  );
+                }
               },
               child: const Text('Simpan & Kabari WA'),
             ),
@@ -1623,10 +1705,9 @@ class _KepalaShellState extends State<KepalaShell> {
     );
   }
 
-  /// D6 12 Kata Kunci & Backup/Restore AES-256-GCM
+  /// D6 Backup/Restore AES-256-GCM
   Future<void> _showD6BackupRestoreSheet() async {
     final passCtrl = TextEditingController();
-    List<String>? generatedKey;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1645,12 +1726,12 @@ class _KepalaShellState extends State<KepalaShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'D6 • Cadangan Terenkripsi AES-256 (.tpqbak)',
+                  'Cadangan Terenkripsi AES-256 (.tpqbak)',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Data dienkripsi lokal tanpa server. Catat 12 kata kunci di buku fisik TPQ karena sandi tidak dapat di-reset.',
+                  'Data dienkripsi di HP ini dengan sandi Anda. Catat sandinya di tempat aman, karena cadangan tidak dapat dibuka tanpa sandi itu.',
                   style: TextStyle(fontSize: 12, color: TPQTokens.textMuted),
                 ),
                 const SizedBox(height: 12),
@@ -1660,27 +1741,6 @@ class _KepalaShellState extends State<KepalaShell> {
                   decoration: const InputDecoration(labelText: 'Sandi / Passphrase (min. 6 karakter)'),
                 ),
                 const SizedBox(height: 10),
-                if (generatedKey != null)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: TPQTokens.surfaceSoftGold,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: TPQTokens.brandGoldFab),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Kunci Pemulihan Kertas (Simpan di Buku TPQ):',
-                          style: TextStyle(fontWeight: FontWeight.w800, color: TPQTokens.brandAmberText),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(generatedKey!.join(' • '), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                  ),
                 Row(
                   children: [
                     Expanded(
@@ -1690,7 +1750,6 @@ class _KepalaShellState extends State<KepalaShell> {
                             await showActionMessage(ctx, 'Isi sandi cadangan minimal 6 karakter.');
                             return;
                           }
-                          final keyWords = BackupSyncService.generate12WordRecoveryKey();
                           final content = await BackupSyncService.exportEncryptedTpqBak(
                             widget.repo.db,
                             passphrase: passCtrl.text.trim(),
@@ -1698,7 +1757,6 @@ class _KepalaShellState extends State<KepalaShell> {
                           final dir = await getTemporaryDirectory();
                           final file = File(p.join(dir.path, 'cadangan_${TpqRepository.todayYmd()}.tpqbak'));
                           await file.writeAsString(content);
-                          setMState(() => generatedKey = keyWords);
                           await SharePlus.instance.share(
                             ShareParams(
                               files: [XFile(file.path)],
@@ -1862,7 +1920,7 @@ class _KepalaShellState extends State<KepalaShell> {
                       final files = await FilePicker.pickFiles(type: FileType.image);
                       if (files.isNotEmpty && files.first.path != null) {
                         final appDir = await getApplicationDocumentsDirectory();
-                        final dest = File(p.join(appDir.path, 'qris_statis_tpq.png'));
+                        final dest = File(p.join(appDir.path, 'qris_statis_tpq_${DateTime.now().millisecondsSinceEpoch}.png'));
                         await File(files.first.path!).copy(dest.path);
                         setDState(() => qrisImgPath = dest.path);
                       }
@@ -1875,7 +1933,7 @@ class _KepalaShellState extends State<KepalaShell> {
                 TextField(
                   controller: qrisPayloadCtrl,
                   maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'String EMVCo QRIS Statis (Opsional)'),
+                  decoration: const InputDecoration(labelText: 'Isi Kode QRIS (Opsional)'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -1890,7 +1948,7 @@ class _KepalaShellState extends State<KepalaShell> {
                       final files = await FilePicker.pickFiles(type: FileType.image);
                       if (files.isNotEmpty && files.first.path != null) {
                         final appDir = await getApplicationDocumentsDirectory();
-                        final dest = File(p.join(appDir.path, 'ttd_kepala_tpq.png'));
+                        final dest = File(p.join(appDir.path, 'ttd_kepala_tpq_${DateTime.now().millisecondsSinceEpoch}.png'));
                         await File(files.first.path!).copy(dest.path);
                         setDState(() => ttdPath = dest.path);
                       }

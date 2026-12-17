@@ -15,4 +15,4 @@ QALUNA membantu lembaga TPQ, TPA, dan rumah tahfidz mengelola kegiatan belajar m
 - [Kebijakan Privasi](PRIVACY_POLICY.md)
 - [Penghapusan Akun & Data](DELETE_ACCOUNT.md)
 
-Pengembang: **QALUNA / Kelompok 6** · Kontak: rlfiann26@gmail.com
+Pengembang: **LABKOMIF UIN Bandung** (tim QALUNA / Kelompok 6) · Kontak: rlfiann26@gmail.com

@@ -700,7 +700,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ));
           return;
         }
-        _showError('Autentikasi biometrik dibatalkan atau gagal.');
+        _showError('Sidik jari tidak terverifikasi atau belum aktif di HP ini. Masuk dengan PIN Kepala TPQ.');
         return;
       }
 
@@ -833,7 +833,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final namaTpq = (_profile?['nama_tpq'] as String?) ?? 'QALUNA';
     final kodeTpq = (_profile?['kode_tpq'] as String?) ?? 'BELUM TERDAFTAR';
 
-    return Scaffold(
+    return PopScope(
+      canPop: _chosenPortal == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closePortal();
+      },
+      child: Scaffold(
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
@@ -842,7 +847,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   title: hasInstitution ? namaTpq : 'Selamat Datang di QALUNA',
                   subtitle: _chosenPortal == null
                       ? (hasInstitution
-                          ? 'Kode Lembaga: $kodeTpq • ${CloudSyncService.isConfigured ? "Cloud Supabase Aktif" : "Mode Lokal"}'
+                          ? 'Kode Lembaga: $kodeTpq • ${CloudSyncService.isConfigured ? "Cloud Aktif" : "Mode Lokal"}'
                           : 'Islamic Education Management System • ${CloudSyncService.isConfigured ? "Cloud Aktif" : "Mode Lokal"}')
                       : 'Masuk Portal ${_roleTitle(_chosenPortal!)}',
                   institutionBadge: hasInstitution ? 'QALUNA TPQ' : 'QALUNA',
@@ -850,11 +855,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   roleIcon: _chosenPortal == null ? Icons.verified_user_outlined : Icons.arrow_back,
                   onSwitchRole: _chosenPortal == null
                       ? null
-                      : () => setState(() {
-                            _chosenPortal = null;
-                            _errorMsg = null;
-                            _pinCtrl.clear();
-                          }),
+                      : _closePortal,
                 ),
                 QalunaOverlapBody(
                   child: SingleChildScrollView(
@@ -867,8 +868,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ],
             ),
+      ),
     );
   }
+
+  void _closePortal() => setState(() {
+        _chosenPortal = null;
+        _errorMsg = null;
+        _pinCtrl.clear();
+      });
 
   String _roleTitle(QalunaRole r) => switch (r) {
         QalunaRole.kepala => 'Kepala / Bendahara TPQ',
@@ -959,7 +967,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _restoreFromBak,
                       icon: const QalunaVectorIcon(QalunaIconName.icRecoveryKey, size: 18),
-                      label: const Text('Pulihkan Data', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      label: const Text('Pulihkan', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1210,6 +1218,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const Text('Belum ada Ustadz aktif. Tambahkan dari akun Kepala TPQ.')
               else ...[
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: _selectedUstadzId,
                   decoration: const InputDecoration(labelText: 'Pilih Nama Pengajar'),
                   items: _ustadzList
@@ -1261,6 +1270,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 10),
                 if (filteredSantri.isNotEmpty)
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: filteredSantri.any((s) => s['id'] == _selectedSantriId)
                         ? _selectedSantriId
                         : filteredSantri.first['id'] as int,

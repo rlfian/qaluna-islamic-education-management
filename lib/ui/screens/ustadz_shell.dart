@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../data/surah_lookup.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/report_pdf_service.dart';
@@ -157,7 +158,32 @@ class _UstadzShellState extends State<UstadzShell> {
     setState(() => _isRecording = true);
   }
 
-  Future<void> _submitSetoran({required bool sendWa}) async {
+  int? get _maxAyat =>
+      KurikulumMateri.isQuranAyatBased(_metode) && _nomorSurat != null
+          ? SurahLookup.byNomor(_nomorSurat!)?.jumlahAyat
+          : null;
+
+  Future<void> _editRange() async {
+    final r = await showRangeDialog(context, mulai: _ayatMulai, selesai: _ayatSelesai, max: _maxAyat);
+    if (r == null || !mounted) return;
+    setState(() {
+      _ayatMulai = r.mulai;
+      _ayatSelesai = r.selesai;
+    });
+  }
+
+  void _changeSelesai(int delta) {
+    final max = _maxAyat ?? 9999;
+    setState(() {
+      _ayatSelesai = (_ayatSelesai + delta).clamp(_ayatMulai, max < _ayatMulai ? _ayatMulai : max);
+    });
+  }
+
+  final _guard = TapGuard();
+
+  Future<void> _submitSetoran({required bool sendWa}) => _guard.run(() => _doSubmitSetoran(sendWa: sendWa));
+
+  Future<void> _doSubmitSetoran({required bool sendWa}) async {
     if (_selectedSantriId == null) {
       await showActionMessage(context, 'Belum ada santri yang dipilih. Tambahkan atau pilih santri terlebih dahulu.');
       return;
@@ -211,7 +237,7 @@ class _UstadzShellState extends State<UstadzShell> {
       if (!opened && mounted) {
         await Clipboard.setData(ClipboardData(text: msg));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Setoran tersimpan; nomor WA kosong, pesan disalin')),
+          const SnackBar(content: Text('Setoran tersimpan. Nomor WA kosong atau WhatsApp tidak dapat dibuka, pesan disalin.')),
         );
       }
     }
@@ -221,7 +247,7 @@ class _UstadzShellState extends State<UstadzShell> {
     await _refresh();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Setoran ${santri['nama']} tersimpan (< 10 detik)')),
+        SnackBar(content: Text('Setoran ${santri['nama']} tersimpan')),
       );
     }
   }
@@ -282,7 +308,7 @@ class _UstadzShellState extends State<UstadzShell> {
   // ==================== U1 ANTREAN MENGAJI ====================
   Widget _buildU1Antrean() {
     if (_santriList.isEmpty) {
-      return const Padding(
+      return const SingleChildScrollView(
         padding: EdgeInsets.all(16),
         child: EmptyStateCard(
           icon: Icons.people_outline,
@@ -301,7 +327,8 @@ class _UstadzShellState extends State<UstadzShell> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: TextField(
+          child: TextFormField(
+            initialValue: _antreanSearch,
             decoration: const InputDecoration(
               hintText: 'Cari nama santri...',
               prefixIcon: Icon(Icons.search),
@@ -407,7 +434,7 @@ class _UstadzShellState extends State<UstadzShell> {
   // ==================== U3 CATAT MENGAJI (1 TANGAN) ====================
   Widget _buildU3CatatMengaji() {
     if (_santriList.isEmpty) {
-      return const Padding(
+      return const SingleChildScrollView(
         padding: EdgeInsets.all(16),
         child: EmptyStateCard(
           icon: Icons.edit_note,
@@ -425,6 +452,7 @@ class _UstadzShellState extends State<UstadzShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: _selectedSantriId,
                   decoration: const InputDecoration(labelText: 'Pilih Santri (Auto-Prefill)'),
                   items: _santriList
@@ -443,7 +471,10 @@ class _UstadzShellState extends State<UstadzShell> {
                       '${KurikulumMateri.labelMetode(_metode)} • $_suratAtauJilid',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                    subtitle: Text('Mulai $_ayatMulai sampai $_ayatSelesai'),
+                    subtitle: Text(
+                      '${_maxAyat == null ? 'Halaman' : 'Ayat'} $_ayatMulai sampai $_ayatSelesai (ketuk untuk ubah)',
+                    ),
+                    onTap: _editRange,
                     trailing: TextButton(
                       onPressed: () async {
                         final picked = await showMateriPickerSheet(
@@ -456,7 +487,7 @@ class _UstadzShellState extends State<UstadzShell> {
                             _nomorSurat = picked.nomorSurat;
                             _suratAtauJilid = picked.suratAtauJilid;
                             _ayatMulai = 1;
-                            _ayatSelesai = 5;
+                            _ayatSelesai = (_maxAyat ?? 5).clamp(1, 5);
                           });
                         }
                       },
@@ -489,9 +520,19 @@ class _UstadzShellState extends State<UstadzShell> {
                       label: Text(
                         _isRecording
                             ? 'Stop Rekam'
-                            : (_recordedAudioPath != null ? 'Rekaman Siap' : 'Rekam Tasmi\' (.m4a)'),
+                            : (_recordedAudioPath != null ? 'Rekam Ulang' : 'Rekam Tasmi\''),
                       ),
                     ),
+                    if (_recordedAudioPath != null && !_isRecording) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => SharePlus.instance.share(
+                          ShareParams(files: [XFile(_recordedAudioPath!)], text: 'Rekaman tasmi\' QALUNA'),
+                        ),
+                        icon: const Icon(Icons.share, size: 18),
+                        label: const Text('Bagikan'),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -509,21 +550,16 @@ class _UstadzShellState extends State<UstadzShell> {
             children: [
               Row(
                 children: [
-                  OutlinedButton(
-                    onPressed: () => setState(() => _ayatSelesai += 5),
-                    child: const Text('+5 Ayat'),
-                  ),
-                  const SizedBox(width: 6),
-                  OutlinedButton(
-                    onPressed: () => setState(() => _ayatSelesai += 10),
-                    child: const Text('+10 Ayat'),
-                  ),
-                  const SizedBox(width: 6),
-                  OutlinedButton(
-                    onPressed: () => setState(() => _ayatSelesai += 1),
-                    child: const Text('+1 Hal'),
-                  ),
-                  const Spacer(),
+                  for (final (label, delta) in const [('-1', -1), ('+1', 1), ('+5', 5), ('+10', 10)]) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
+                        onPressed: () => _changeSelesai(delta),
+                        child: Text(label),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   DropdownButton<String>(
                     value: _tajwid,
                     items: KurikulumMateri.nilaiTajwid
@@ -593,7 +629,7 @@ class _UstadzShellState extends State<UstadzShell> {
         ),
         Expanded(
           child: _draftList.isEmpty
-              ? const Padding(
+              ? const SingleChildScrollView(
                   padding: EdgeInsets.all(16),
                   child: EmptyStateCard(
                     icon: Icons.verified_outlined,
@@ -622,7 +658,9 @@ class _UstadzShellState extends State<UstadzShell> {
                               style: const TextStyle(fontSize: 12, color: TPQTokens.textMuted),
                             ),
                             const SizedBox(height: 8),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 ElevatedButton.icon(
                                   onPressed: () async {
@@ -636,7 +674,6 @@ class _UstadzShellState extends State<UstadzShell> {
                                   icon: const Icon(Icons.check, size: 18),
                                   label: const Text('Verifikasi'),
                                 ),
-                                const SizedBox(width: 8),
                                 OutlinedButton(
                                   onPressed: () async {
                                     await widget.repo.verifyDraftSetoran(
@@ -751,7 +788,7 @@ class _UstadzShellState extends State<UstadzShell> {
                 ),
               )),
         const Divider(height: 28),
-        const Text('Koreksi / Batalkan Setoran Terakhir (D8)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        const Text('Koreksi / Batalkan Setoran Terakhir', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         ..._recentSetoran.map((r) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -764,17 +801,17 @@ class _UstadzShellState extends State<UstadzShell> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.edit_outlined, color: TPQTokens.brandInfoBlue),
-                        tooltip: 'Ubah Setoran & Rekomputasi',
+                        tooltip: 'Ubah Setoran',
                         onPressed: () => _showEditSetoranDialog(r),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, color: TPQTokens.brandCoralText),
-                        tooltip: 'Batalkan Setoran & Rekomputasi',
+                        tooltip: 'Batalkan Setoran',
                         onPressed: () async {
                           final confirm = await showDialog<bool>(
                             context: context,
                             builder: (ctx) => AlertDialog(
-                              title: const Text('D8 • Batalkan Setoran Ini?'),
+                              title: const Text('Batalkan Setoran Ini?'),
                               content: const Text(
                                 'Status hafalan surat dan nilai tajwid santri akan dihitung ulang otomatis dari riwayat tersisa.',
                               ),
@@ -815,7 +852,7 @@ class _UstadzShellState extends State<UstadzShell> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDState) => AlertDialog(
-          title: Text('D8 • Ubah Setoran ${r['nama_santri']}'),
+          title: Text('Ubah Setoran ${r['nama_santri']}'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -843,6 +880,7 @@ class _UstadzShellState extends State<UstadzShell> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: kelancaran,
                   decoration: const InputDecoration(labelText: 'Kelancaran'),
                   items: KurikulumMateri.nilaiKelancaran
@@ -852,6 +890,7 @@ class _UstadzShellState extends State<UstadzShell> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: tajwid,
                   decoration: const InputDecoration(labelText: 'Tajwid'),
                   items: KurikulumMateri.nilaiTajwid
@@ -878,8 +917,20 @@ class _UstadzShellState extends State<UstadzShell> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             ElevatedButton(
               onPressed: () async {
-                final m = int.tryParse(mulaiCtrl.text.trim()) ?? 1;
-                final s = int.tryParse(selesaiCtrl.text.trim()) ?? m;
+                final m = int.tryParse(mulaiCtrl.text.trim()) ?? 0;
+                final s = int.tryParse(selesaiCtrl.text.trim()) ?? 0;
+                final nomor = r['nomor_surat'] as int?;
+                final problem = rangeProblem(
+                  m,
+                  s,
+                  KurikulumMateri.isQuranAyatBased(metode) && nomor != null
+                      ? SurahLookup.byNomor(nomor)?.jumlahAyat
+                      : null,
+                );
+                if (problem != null) {
+                  await showActionMessage(ctx, problem);
+                  return;
+                }
                 final capaian = KurikulumMateri.isQuranAyatBased(metode)
                     ? 'ayat $m-$s${lulusTasmi ? " (Lulus Tasmi')" : ""}'
                     : 'hal. $m-$s';

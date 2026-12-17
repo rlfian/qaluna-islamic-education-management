@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../data/surah_lookup.dart';
 import '../../services/backup_sync_service.dart';
@@ -47,7 +48,31 @@ class _MentorShellState extends State<MentorShell> {
   String _kelancaran = 'LANCAR';
   String _tajwid = 'B+';
 
+  // Kept on disk: these drafts have no santri row yet, so SQLite cannot hold them.
+  static const _tempDraftsKey = 'qaluna_mentor_temp_drafts_v1';
   final List<Map<String, Object?>> _unsyncedTempDrafts = [];
+
+  Future<void> _loadTempDrafts() async {
+    final raw = (await SharedPreferences.getInstance()).getString(_tempDraftsKey);
+    if (raw == null || !mounted) return;
+    setState(() => _unsyncedTempDrafts
+      ..clear()
+      ..addAll((jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map))));
+  }
+
+  int? get _maxAyat =>
+      KurikulumMateri.isQuranAyatBased(_metode) && _nomorSurat != null
+          ? SurahLookup.byNomor(_nomorSurat!)?.jumlahAyat
+          : null;
+
+  Future<void> _editRange() async {
+    final r = await showRangeDialog(context, mulai: _ayatMulai, selesai: _ayatSelesai, max: _maxAyat);
+    if (r == null || !mounted) return;
+    setState(() {
+      _ayatMulai = r.mulai;
+      _ayatSelesai = r.selesai;
+    });
+  }
 
   @override
   void initState() {
@@ -56,6 +81,7 @@ class _MentorShellState extends State<MentorShell> {
       _mentorNamaCtrl.text = widget.initialMentorNama!;
     }
     _refresh();
+    _loadTempDrafts();
   }
 
   @override
@@ -136,6 +162,9 @@ class _MentorShellState extends State<MentorShell> {
         'nilai_tajwid': _tajwid,
         'pencatat_nama': _mentorNamaCtrl.text.trim(),
       });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tempDraftsKey, jsonEncode(_unsyncedTempDrafts));
+      if (!mounted) return;
       _tempNamaCtrl.clear();
       setState(() => _tab = 2);
       return;
@@ -295,6 +324,7 @@ class _MentorShellState extends State<MentorShell> {
             )
           else if (_santriList.isNotEmpty)
             DropdownButtonFormField<int>(
+              isExpanded: true,
               initialValue: _selectedSantriId,
               decoration: const InputDecoration(labelText: 'Pilih Adik Kelas'),
               items: _santriList
@@ -306,7 +336,10 @@ class _MentorShellState extends State<MentorShell> {
           Card(
             child: ListTile(
               title: Text('${KurikulumMateri.labelMetode(_metode)} • $_suratAtauJilid'),
-              subtitle: Text('Mulai $_ayatMulai sampai $_ayatSelesai'),
+              subtitle: Text(
+                '${_maxAyat == null ? 'Halaman' : 'Ayat'} $_ayatMulai sampai $_ayatSelesai (ketuk untuk ubah)',
+              ),
+              onTap: _editRange,
               trailing: TextButton(
                 onPressed: () async {
                   final picked = await showMateriPickerSheet(context, initialMetode: _metode);
@@ -315,6 +348,8 @@ class _MentorShellState extends State<MentorShell> {
                       _metode = picked.metodeBacaan;
                       _nomorSurat = picked.nomorSurat;
                       _suratAtauJilid = picked.suratAtauJilid;
+                      _ayatMulai = 1;
+                      _ayatSelesai = (_maxAyat ?? 5).clamp(1, 5);
                     });
                   }
                 },
@@ -384,7 +419,15 @@ class _MentorShellState extends State<MentorShell> {
               child: ListTile(
                 title: Text('${d['temp_nama_santri']} (Baru) • ${d['surat_atau_jilid']}'),
                 subtitle: Text('${d['ayat_atau_halaman']} • ${d['nilai_kelancaran']}'),
-                trailing: const StatusBadge(text: 'SANTRI BARU'),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline, color: TPQTokens.brandCoralText),
+                  tooltip: 'Hapus draf ini',
+                  onPressed: () async {
+                    setState(() => _unsyncedTempDrafts.remove(d));
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setString(_tempDraftsKey, jsonEncode(_unsyncedTempDrafts));
+                  },
+                ),
               ),
             )),
       ],
