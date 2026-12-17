@@ -30,6 +30,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // QA builds (--android-project-arg=qa=true) install next to the Play version.
+        if (project.hasProperty("qa")) applicationIdSuffix = ".qa"
     }
 
     signingConfigs {

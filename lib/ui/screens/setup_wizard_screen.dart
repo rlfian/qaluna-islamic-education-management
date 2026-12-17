@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_contacts/flutter_contacts.dart';
 import '../../data/surah_lookup.dart';
 import '../../services/auth_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/cloud_sync_service.dart';
+import '../../services/contact_picker_service.dart';
 import '../../services/tpq_repository.dart';
 import '../../theme/tpq_tokens.dart';
 import '../widgets/qaluna_widgets.dart';
@@ -150,6 +150,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       _revealField(_santriNamaFocus);
       return;
     }
+    final waProblem = waNumberProblem(_waliWaCtrl.text);
+    if (waProblem != null) {
+      await showActionMessage(context, waProblem);
+      return;
+    }
     setState(() {
       _santriNamaError = null;
       _saving = true;
@@ -180,24 +185,15 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   }
 
   Future<void> _pickContactForWali() async {
-    final granted = await FlutterContacts.requestPermission(readonly: true);
-    if (!granted) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Izin kontak diperlukan untuk memilih nomor wali')),
-        );
-      }
-      return;
-    }
-    final contact = await FlutterContacts.openExternalPick();
-    if (contact != null) {
-      final full = await FlutterContacts.getContact(contact.id);
+    try {
+      final c = await ContactPickerService.pickPhone();
+      if (c == null || !mounted) return;
       setState(() {
-        _waliNamaCtrl.text = full?.displayName ?? contact.displayName;
-        if (full != null && full.phones.isNotEmpty) {
-          _waliWaCtrl.text = full.phones.first.number;
-        }
+        if (_waliNamaCtrl.text.trim().isEmpty) _waliNamaCtrl.text = c.name;
+        _waliWaCtrl.text = c.phone;
       });
+    } catch (_) {
+      if (mounted) await showActionMessage(context, 'Kontak tidak dapat dibuka. Ketik nomor WA secara manual.');
     }
   }
 
@@ -337,7 +333,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      // System back goes one step back instead of leaving the wizard.
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goToStep(_step - 1);
+      },
+      child: Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
           controller: _scrollCtrl,
@@ -421,6 +423,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _metodeDefault,
                   decoration: const InputDecoration(labelText: 'Metode Bacaan Utama'),
                   items: KurikulumMateri.metodeUtama
@@ -602,6 +605,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

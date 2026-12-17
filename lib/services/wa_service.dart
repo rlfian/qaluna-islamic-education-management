@@ -106,6 +106,10 @@ class WaService {
     final phone = normalizeWaNumber(rawPhone);
     if (phone == null) return false;
     final uri = buildWaUri(phone, text);
-    return launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
   }
 }

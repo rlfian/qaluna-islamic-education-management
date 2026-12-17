@@ -1,25 +1,66 @@
-# Kebijakan Privasi — QALUNA Islamic Education Management System
+# Kebijakan Privasi: QALUNA - Manajemen TPQ
 
-**Berlaku sejak:** 10 Desember 2026 (diperbarui 11 Desember 2026)  
-**Pengembang:** QALUNA / Kelompok 6  
+**Berlaku sejak:** 10 Desember 2026 (diperbarui 17 Desember 2026)  
+**Pengembang di Google Play:** LABKOMIF UIN Bandung (tim QALUNA / Kelompok 6)  
 **Package ID:** `app.project.kelompok6`  
-**Kontak:** rlfiann26@gmail.com
+**Kontak privasi:** rlfiann26@gmail.com
 
-## 1. Data yang Kami Kumpulkan & Proses
-QALUNA dirancang dengan arsitektur **offline-first** (penyimpanan lokal SQLite terenkripsi di perangkat) serta sinkronisasi cloud opsional melalui **Supabase**:
-- **Data Lembaga & Pengurus:** Nama TPQ, kode lembaga unik (`QAL-XXXX`), nama Kepala/Ustadz, dan alamat email akun pengelola (jika mengaktifkan sinkronisasi Cloud, login email, atau Google Sign-In).
-- **Gambar yang Diunggah:** Gambar QRIS statis lembaga dan tanda tangan (TTD) untuk rapor/piagam, disimpan di Supabase Storage bila sinkronisasi Cloud aktif.
-- **Catatan Keuangan Lembaga:** Tagihan infaq dan buku kas TPQ (nominal, tanggal, keterangan). QALUNA tidak memproses pembayaran dan tidak menyimpan data kartu atau rekening bank.
-- **Data Santri & Wali:** Nama santri, nama wali, nomor WhatsApp wali, catatan perkembangan mengaji/tahfidz per ayat, presensi, dan status tagihan infaq.
-- **Kontak Perangkat (`READ_CONTACTS`):** Hanya diakses ketika pengurus memilih tombol *Ambil dari Kontak* untuk mengisi nama dan nomor WhatsApp wali santri secara cepat. QALUNA tidak mengunggah seluruh daftar kontak Anda ke server.
-- **Rekaman Suara (`RECORD_AUDIO`):** Hanya diakses ketika Ustadz menekan tombol *Rekam Tasmi'* untuk mencatat audio bacaan santri secara lokal.
-- **Biometrik (`USE_BIOMETRIC`):** Hanya digunakan untuk mengunci akses buku kas/pencadangan di perangkat pengguna; data biometrik tidak pernah meninggalkan perangkat.
+Kebijakan ini berlaku untuk aplikasi Android **QALUNA - Manajemen TPQ**. Aplikasi ini ditujukan bagi pengurus TPQ, guru, dan orang tua/wali berusia 18 tahun ke atas.
 
-## 2. Penggunaan & Keamanan Data
-- Data hanya digunakan untuk operasional pendidikan TPQ/Tahfidz (absensi, setoran hafalan, rapor wali, infaq QRIS statis, dan buku kas lembaga).
-- Setiap lembaga TPQ terisolasi secara ketat melalui **Kode Lembaga** dan kebijakan *Row-Level Security (RLS)* di Supabase.
-- Cadangan data lokal (`.tpqbak`) dienkripsi menggunakan **AES-256-GCM**.
-- QALUNA **tidak** menjual, menyewakan, atau membagikan data pengguna ke pihak ketiga maupun jaringan iklan.
+## 1. Data yang diproses
 
-## 3. Hak Pengguna & Penghapusan Data
-Pengguna dapat mengekspor, mencadangkan, atau menghapus seluruh data lokal kapan saja dari menu **Cadangan** atau dengan menghapus data aplikasi di setelan Android. Untuk menghapus akun dan data cloud Supabase, ikuti langkah di halaman [Penghapusan Akun & Data](DELETE_ACCOUNT.md).
+QALUNA dapat dipakai sepenuhnya tanpa akun. Dalam mode ini semua data tersimpan di ruang penyimpanan privat aplikasi pada perangkat Anda dan tidak dikirim ke server kami.
+
+Data dikirim ke server cloud **hanya jika Anda masuk** dengan akun Google atau email:
+
+| Data | Contoh | Untuk apa |
+|---|---|---|
+| Akun | Alamat email, ID pengguna, nama | Masuk dan mengatur hak akses |
+| Lembaga dan pengajar | Nama TPQ, alamat TPQ, Kode Lembaga, nama Kepala dan Ustadz, nomor WhatsApp Ustadz | Mengelola lembaga dan mencocokkan akun pengajar |
+| Santri dan wali | Nama santri, nama wali, nomor WhatsApp wali, level bacaan, nilai, dan catatan rapor | Rapor, laporan, dan akses wali |
+| Setoran hafalan | Surat, ayat, nilai, dan catatan | Memantau perkembangan santri |
+| Keuangan lembaga | Tagihan infaq dan buku kas (nominal, tanggal, keterangan) | Administrasi infaq |
+| Gambar | Gambar QRIS lembaga dan tanda tangan Kepala | Pembayaran infaq, rapor, dan piagam |
+
+Data berikut **hanya tersimpan di perangkat** dan tidak dikirim ke server kami: presensi, jadwal, PIN, dan rekaman suara.
+
+QALUNA tidak memproses pembayaran, tidak menyimpan data kartu atau rekening bank, tidak mengambil lokasi, dan tidak memakai ID iklan.
+
+## 2. Izin perangkat
+
+- **Mikrofon (`RECORD_AUDIO`):** dipakai hanya saat Ustadz menekan *Rekam Tasmi'*. Rekaman disimpan di perangkat dan hanya keluar dari perangkat jika Anda menekan *Bagikan*.
+- **Biometrik (`USE_BIOMETRIC`):** dipakai untuk membuka kunci aplikasi. Verifikasi dilakukan oleh Android; QALUNA tidak menerima data sidik jari atau wajah.
+- **Internet (`INTERNET`):** dipakai untuk masuk akun dan sinkronisasi cloud.
+- **Kontak:** QALUNA tidak meminta izin kontak. Tombol *Kontak* membuka pemilih kontak Android, dan aplikasi hanya menerima satu nama dan nomor yang Anda pilih.
+
+## 3. Pihak yang menerima data
+
+QALUNA **tidak menjual** data dan tidak menampilkan iklan. Data hanya diproses oleh:
+
+- **Supabase**, penyedia basis data, akun, dan penyimpanan cloud kami.
+- **Google**, jika Anda memilih masuk dengan akun Google.
+- **Anggota TPQ yang sama**, sesuai perannya. Wali hanya dapat melihat data anaknya sendiri.
+
+Jika Anda menekan tombol kirim WhatsApp atau *Bagikan*, isi pesan atau berkas diserahkan ke aplikasi yang Anda pilih dan mengikuti kebijakan privasi aplikasi tersebut.
+
+## 4. Data anak
+
+QALUNA tidak ditujukan untuk dipakai langsung oleh anak. Data santri dimasukkan oleh pengurus TPQ atau guru. Lembaga bertanggung jawab memperoleh persetujuan orang tua/wali sebelum memasukkan data santri. Orang tua/wali dapat meminta data anaknya diperbaiki atau dihapus melalui TPQ atau kontak privasi di atas.
+
+## 5. Keamanan
+
+- Data dikirim melalui koneksi terenkripsi (HTTPS).
+- Akses data cloud dibatasi per lembaga dan per peran dengan *Row-Level Security*.
+- Berkas cadangan `.tpqbak` dienkripsi dengan AES-256-GCM memakai sandi Anda.
+
+## 6. Penyimpanan dan penghapusan
+
+- Data cloud disimpan selama akun atau lembaga masih aktif, dan dihapus paling lambat **30 hari** setelah permintaan penghapusan dikonfirmasi.
+- Rekaman suara untuk setoran yang laporannya sudah dikirim dihapus otomatis dari perangkat setelah **30 hari**.
+- Data di perangkat dapat dihapus lewat *Setelan Android > Aplikasi > QALUNA > Penyimpanan > Hapus data*.
+
+Untuk menghapus akun dan data cloud, ketuk ikon **Akun & Privasi** di bagian atas aplikasi, lalu **Hapus Akun & Data Cloud**, atau ikuti halaman [Penghapusan Akun & Data](DELETE_ACCOUNT.md).
+
+## 7. Perubahan kebijakan
+
+Perubahan diumumkan di halaman ini dengan memperbarui tanggal di bagian atas. Untuk pertanyaan atau permintaan terkait data, hubungi **rlfiann26@gmail.com**.

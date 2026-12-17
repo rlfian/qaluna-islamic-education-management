@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../data/surah_lookup.dart';
 import '../../theme/tpq_tokens.dart';
+import 'account_privacy_sheet.dart';
+
+export 'form_helpers.dart';
 
 class _DiagonalEmeraldPainter extends CustomPainter {
   @override
@@ -67,24 +70,28 @@ class QalunaHeader extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.verified, size: 16, color: TPQTokens.brandGoldFab),
-                      const SizedBox(width: 6),
-                      Text(
-                        (institutionBadge ?? 'QALUNA').toUpperCase(),
-                        style: const TextStyle(
-                          color: TPQTokens.brandGoldFab,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                        ),
+                  const Icon(Icons.verified, size: 16, color: TPQTokens.brandGoldFab),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      (institutionBadge ?? 'QALUNA').toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: TPQTokens.brandGoldFab,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
                       ),
-                    ],
+                    ),
                   ),
-                  const Spacer(),
                   ...actions,
+                  IconButton(
+                    onPressed: () => showAccountPrivacySheet(context),
+                    icon: const Icon(Icons.privacy_tip_outlined, color: Colors.white, size: 22),
+                    tooltip: 'Akun & Privasi',
+                  ),
+                  const SizedBox(width: 4),
                   InkWell(
                     onTap: onSwitchRole,
                     borderRadius: BorderRadius.circular(TPQTokens.radiusPill),
@@ -117,6 +124,8 @@ class QalunaHeader extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 21,
@@ -157,7 +166,8 @@ class QalunaOverlapBody extends StatelessWidget {
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           clipBehavior: Clip.antiAlias,
-          child: child,
+          // Ink effects are painted on the nearest Material.
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );
@@ -189,6 +199,8 @@ class QalunaFigcraftBottomBar extends StatelessWidget {
       alignment: Alignment.topCenter,
       children: [
         Container(
+          // Keeps the FAB inside the Stack; anything outside it ignores taps.
+          margin: const EdgeInsets.only(top: 22),
           padding: EdgeInsets.only(
             top: 8,
             bottom: MediaQuery.of(context).padding.bottom + 8,
@@ -212,7 +224,7 @@ class QalunaFigcraftBottomBar extends StatelessWidget {
           ),
         ),
         Positioned(
-          top: -22,
+          top: 0,
           child: Material(
             color: TPQTokens.brandGoldFab,
             shape: const CircleBorder(),
@@ -449,7 +461,7 @@ class StatusBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(TPQTokens.radiusChip),
       ),
       child: Text(
-        text,
+        text.replaceAll('_', ' '),
         style: TextStyle(
           color: foreground,
           fontSize: 11,
@@ -755,19 +767,4 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
       ),
     );
   }
-}
-
-/// Explains why an action did not run. A dialog is used because a SnackBar is
-/// hidden behind open bottom sheets and dialogs.
-Future<void> showActionMessage(BuildContext context, String message, {String title = 'Periksa Kembali'}) {
-  return showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-      ],
-    ),
-  );
 }

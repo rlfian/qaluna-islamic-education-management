@@ -25,12 +25,44 @@
 - **URL Kebijakan Privasi:**
   `https://github.com/rlfian/qaluna-islamic-education-management/blob/main/docs/PRIVACY_POLICY.md`
 
-## 3. Jawaban Keamanan Data & Akses Aplikasi (Play Console)
-- **Akses Aplikasi:** Semua fungsi utama dapat diakses tanpa akun berbayar; penguji dapat mendaftarkan TPQ baru langsung melalui tombol *Daftarkan TPQ Baru* di layar awal.
-- **Izin yang Dipakai:**
-  - `INTERNET`: Sinkronisasi cloud Supabase.
-  - `READ_CONTACTS`: Mengisi nomor WhatsApp wali santri saat tombol *Kontak* ditekan.
-  - `RECORD_AUDIO`: Merekam audio tasmi' santri oleh Ustadz.
-  - `USE_BIOMETRIC`: Kunci keamanan buku kas lokal.
-- **Iklan:** Tidak berisi iklan (`No`).
-- **Target Audiens:** Guru, pengelola TPQ, dan orang tua/wali santri (18+ / Pendidik & Orang Tua).
+## 3. Isian Konten Aplikasi (Play Console)
+
+| Pernyataan | Isian yang benar |
+|---|---|
+| Kebijakan privasi | URL di atas |
+| Iklan / ID iklan | Tidak |
+| Detail login | Ya, ada bagian yang dibatasi; petunjuk "Head of TPQ (offline demo, no account needed)" |
+| Audiens target | 18 tahun ke atas |
+| Fitur keuangan, kesehatan, aplikasi pemerintah | Tidak ada |
+| Pembuatan akun | Nama pengguna dan sandi; OAuth |
+| URL hapus akun | `https://github.com/rlfian/qaluna-islamic-education-management/blob/main/docs/DELETE_ACCOUNT.md` |
+
+**Izin:** `INTERNET`, `RECORD_AUDIO`, `USE_BIOMETRIC`. Tidak ada izin kontak, lokasi, atau penyimpanan.
+
+### Keamanan Data
+Dikumpulkan, tidak dibagikan, dienkripsi saat dikirim, opsional (hanya jika pengguna masuk akun), tujuan *Fungsi aplikasi* (email dan ID pengguna juga *Pengelolaan akun*):
+
+- Info pribadi: Nama, Alamat email, ID pengguna, Nomor telepon
+- Info keuangan: Info keuangan lainnya (infaq dan buku kas)
+- Foto dan video: Foto (QRIS dan tanda tangan)
+- Aktivitas aplikasi: **Konten lain buatan pengguna** (catatan setoran dan rapor) - *belum dicentang di Console per 17 Des 2026*
+
+Rekaman suara dan presensi tidak dikirim ke server, jadi tidak dinyatakan.
+
+## 4. Catatan Rilis 1.0.2
+```
+<id>
+- Pesan kesalahan kini tampil tepat di kolom yang perlu diperbaiki
+- Memilih kontak wali tanpa meminta izin kontak
+- Menu Akun & Privasi, termasuk permintaan hapus akun
+- Tampilan lebih rapi di layar kecil dan perbaikan sinkronisasi cloud
+</id>
+```
+
+## 5. Sebelum Menekan "Kirim untuk Ditinjau"
+- [x] Uji di HP lulus (Samsung A16, Android 16, 17 Des 2026, mode offline)
+- [x] Perubahan sudah di-push (halaman privasi dibaca dari GitHub)
+- [ ] Rilis Produksi berisi 4 (1.0.2), bukan 3 (1.0.1)
+- [ ] Keamanan Data ditambah "Konten lain buatan pengguna"
+- [ ] Bahasa listing utama sesuai (saat ini en-US dengan teks Indonesia)
+- [ ] Status pedagang dinyatakan oleh pemilik akun

@@ -52,15 +52,21 @@ class CloudSyncService {
   static const String supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
   static const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
-  static bool get isConfigured =>
-      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+  static bool _ready = false;
+
+  static bool get isConfigured => _ready;
 
   static bool get isLoggedIn =>
       isConfigured && (client?.auth.currentUser != null);
 
   static Future<void> initializeIfConfigured() async {
-    if (!isConfigured) return;
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) return;
+    try {
+      await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+      _ready = true;
+    } catch (e) {
+      debugPrint('Cloud init failed, continuing offline: $e');
+    }
   }
 
   static SupabaseClient? get client =>
@@ -95,11 +101,16 @@ class CloudSyncService {
 
   static Future<void> signOut() async {
     try {
-      await GoogleSignIn().signOut();
+      await GoogleSignIn().signOut().timeout(const Duration(seconds: 3));
     } catch (_) {}
     final supa = client;
     if (supa != null) {
-      await supa.auth.signOut();
+      // The local session is cleared first; offline, only the server call fails.
+      try {
+        await supa.auth.signOut().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Cloud sign-out: $e');
+      }
     }
   }
 
@@ -235,11 +246,17 @@ class CloudSyncService {
     final supa = client;
     if (supa == null) return null;
     final storagePath = '$tpqId/$fileName';
-    await supa.storage.from('qaluna-assets').upload(
-          storagePath,
-          file,
-          fileOptions: const FileOptions(upsert: true),
-        );
+    // A failed image must not stop santri, setoran and infaq from syncing.
+    try {
+      await supa.storage.from('qaluna-assets').upload(
+            storagePath,
+            file,
+            fileOptions: const FileOptions(upsert: true),
+          );
+    } catch (e) {
+      debugPrint('CloudSync: upload $fileName failed: $e');
+      return null;
+    }
     return supa.storage.from('qaluna-assets').getPublicUrl(storagePath);
   }
 

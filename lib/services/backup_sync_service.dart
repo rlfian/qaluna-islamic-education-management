@@ -6,26 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import '../data/database_helper.dart';
 
 class BackupSyncService {
-  static const List<String> _recoveryWordBank = [
-    'amanah', 'berkah', 'cahaya', 'damai', 'dzikir', 'fajar',
-    'fitrah', 'hafizh', 'hikmah', 'ikhlas', 'ilmu', 'iman',
-    'infaq', 'iqro', 'jannah', 'kalam', 'khatam', 'lancar',
-    'madrasah', 'makkah', 'masjid', 'mushaf', 'niat', 'nurani',
-    'qaluna', 'qiraah', 'rahmat', 'rapor', 'sabda', 'sabar',
-    'salam', 'santri', 'sholat', 'surah', 'syukur', 'tajwid',
-    'taman', 'tasmi', 'taqwa', 'tilawah', 'ulama', 'ummah',
-    'ustadz', 'wahyu', 'wakaf', 'wali', 'zakat', 'zamrud',
-  ];
-
-  /// Generates a human-friendly 12-word recovery key to write down in the physical TPQ logbook.
-  static List<String> generate12WordRecoveryKey() {
-    final rng = Random.secure();
-    return List.generate(
-      12,
-      (_) => _recoveryWordBank[rng.nextInt(_recoveryWordBank.length)],
-    );
-  }
-
   static Future<SecretKey> _deriveAesKey(String passphrase, List<int> salt) async {
     final pbkdf2 = Pbkdf2(
       macAlgorithm: Hmac.sha256(),
@@ -99,7 +79,7 @@ class BackupSyncService {
   }
 
   /// Decrypts and restores a `.tpqbak` envelope transactionally after validating
-  /// passphrase/recovery key and schema_version.
+  /// passphrase and schema_version.
   static Future<int> restoreEncryptedTpqBak(
     Database db, {
     required String bakJsonContent,

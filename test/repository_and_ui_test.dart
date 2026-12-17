@@ -10,6 +10,16 @@ import 'package:qaluna_tpq/ui/screens/setup_wizard_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// Pumps until [finder] matches. Real I/O has no fixed duration, so a fixed
+/// delay fails at random on a busy machine.
+Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+  final clock = Stopwatch()..start();
+  while (finder.evaluate().isEmpty && clock.elapsed < const Duration(seconds: 10)) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
   sqfliteFfiInit();
 
@@ -200,10 +210,7 @@ void main() {
         final repo = TpqRepository(db);
 
         await tester.pumpWidget(QalunaApp(repo: repo));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
+        await pumpUntilFound(tester, find.text('Selamat Datang di QALUNA'));
 
         expect(find.text('Selamat Datang di QALUNA'), findsOneWidget);
         expect(find.text('Masuk dengan Akun Google'), findsOneWidget);
@@ -229,8 +236,7 @@ void main() {
         await tester.ensureVisible(nextBtn);
         await tester.pump();
         await tester.tap(nextBtn);
-        await Future<void>.delayed(const Duration(milliseconds: 350));
-        await tester.pump();
+        await pumpUntilFound(tester, find.textContaining('2. Tambah Data Santri'));
 
         expect(find.textContaining('2. Tambah Data Santri'), findsOneWidget);
 
@@ -238,17 +244,13 @@ void main() {
         await tester.ensureVisible(toStep3);
         await tester.pump();
         await tester.tap(toStep3);
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-        await tester.pump();
 
         final finishBtn = find.text('Selesai & Masuk QALUNA');
+        await pumpUntilFound(tester, finishBtn);
         await tester.ensureVisible(finishBtn);
         await tester.pump();
         await tester.tap(finishBtn);
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-        await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-        await tester.pump();
+        await pumpUntilFound(tester, find.text('TPQ NURUL HUDA'));
 
         expect(find.text('TPQ NURUL HUDA'), findsOneWidget);
         expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
@@ -256,10 +258,7 @@ void main() {
 
         // Logout -> Role Gateway must appear, then tap Kepala portal & verify wrong PIN rejected
         await tester.tap(find.text('Keluar'));
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-        await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-        await tester.pump();
+        await pumpUntilFound(tester, find.text('Pilih Portal Akun Anda'));
         expect(find.text('Pilih Portal Akun Anda'), findsOneWidget);
         expect(await AuthService.loadSavedSessionJson(), isNull);
 
@@ -268,16 +267,12 @@ void main() {
 
         await tester.enterText(find.byType(TextField).first, '999999');
         await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
+        await pumpUntilFound(tester, find.textContaining('PIN Kepala TPQ salah'));
         expect(find.textContaining('PIN Kepala TPQ salah'), findsOneWidget);
 
         await tester.enterText(find.byType(TextField).first, '123456');
         await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-        await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-        await tester.pump();
+        await pumpUntilFound(tester, find.text('Santri Hadir Hari Ini'));
         expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
         expect(await AuthService.loadSavedSessionJson(), isNotNull);
 

@@ -119,14 +119,17 @@ class _WaliShellState extends State<WaliShell> {
             onSwitchRole: widget.onSwitchRole,
             actions: [
               if (_santriList.length > 1)
-                DropdownButton<int>(
+                SizedBox(
+                  width: 120,
+                  child: DropdownButton<int>(
+                  isExpanded: true,
                   dropdownColor: TPQTokens.brandEmeraldDeep,
                   value: _selectedSantri?['id'] as int?,
                   underline: const SizedBox.shrink(),
                   iconEnabledColor: Colors.white,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                   items: _santriList
-                      .map((s) => DropdownMenuItem(value: s['id'] as int, child: Text(s['nama'] as String)))
+                      .map((s) => DropdownMenuItem(value: s['id'] as int, child: Text(s['nama'] as String, overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (id) async {
                     final match = _santriList.firstWhere((s) => s['id'] == id);
@@ -134,13 +137,14 @@ class _WaliShellState extends State<WaliShell> {
                     await _refresh();
                   },
                 ),
+                ),
             ],
           ),
           QalunaOverlapBody(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _selectedSantri == null
-                    ? const Padding(
+                    ? const SingleChildScrollView(
                         padding: EdgeInsets.all(16),
                         child: EmptyStateCard(
                           icon: Icons.family_restroom,
@@ -192,7 +196,7 @@ class _WaliShellState extends State<WaliShell> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'D9 • Pintu Verifikasi Wali Santri',
+                'Pintu Verifikasi Wali Santri',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
@@ -481,11 +485,11 @@ class _WaliShellState extends State<WaliShell> {
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
-            childAspectRatio: 1.9,
+            mainAxisExtent: 22 + MediaQuery.textScalerOf(context).scale(34),
           ),
           itemCount: surahList.length,
           itemBuilder: (context, idx) {
@@ -580,7 +584,7 @@ class _WaliShellState extends State<WaliShell> {
   Widget _buildW4BayarInfaq() {
     final openBill = _tagihanSantri.where((t) => t['status_pembayaran'] != 'LUNAS').firstOrNull;
     if (openBill == null) {
-      return const Padding(
+      return const SingleChildScrollView(
         padding: EdgeInsets.all(16),
         child: EmptyStateCard(
           icon: Icons.verified,

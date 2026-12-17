@@ -165,9 +165,6 @@ void main() {
       final profile2 = await repo2.getProfile();
       expect(profile2?['nama_tpq'], 'TPQ Al-Ikhlas');
 
-      final key12 = BackupSyncService.generate12WordRecoveryKey();
-      expect(key12.length, 12);
-
       // .tpqdraft integrity check
       final env = BackupSyncService.buildTpqDraftEnvelope([
         {'sync_uuid': 'u1', 'santri_uuid': 's1', 'surat_atau_jilid': 'An-Nas'}
