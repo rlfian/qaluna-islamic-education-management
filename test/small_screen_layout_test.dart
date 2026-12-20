@@ -1,7 +1,8 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
 import 'package:qaluna_tpq/data/database_helper.dart';
 import 'package:qaluna_tpq/main.dart';
 import 'package:qaluna_tpq/services/auth_service.dart';
@@ -18,10 +19,17 @@ void main() {
 
   setUpAll(() async {
     // The default test font is far wider than the real one.
-    final dir = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+    final dir =
+        '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
     final loader = FontLoader('Roboto');
-    for (final name in ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']) {
-      loader.addFont(File('$dir/$name').readAsBytes().then((b) => ByteData.sublistView(b)));
+    for (final name in [
+      'Roboto-Regular.ttf',
+      'Roboto-Medium.ttf',
+      'Roboto-Bold.ttf',
+    ]) {
+      loader.addFont(
+        File('$dir/$name').readAsBytes().then((b) => ByteData.sublistView(b)),
+      );
     }
     await loader.load();
   });
@@ -42,9 +50,9 @@ void main() {
       );
       final oldOnError = FlutterError.onError;
       FlutterError.onError = (d) => problems.add(
-            '$where: ${d.exceptionAsString().split('\n').first} '
-            '${RegExp(r'[a-z_]+\.dart:\d+').firstMatch(d.toString()) == null ? '' : RegExp(r'[a-z_]+\.dart:\d+').allMatches(d.toString()).map((m) => m[0]).where((s) => s!.contains('shell') || s.contains('widgets') || s.contains('screen')).take(2).join(' ')}',
-          );
+        '$where: ${d.exceptionAsString().split('\n').first} '
+        '${RegExp(r'[a-z_]+\.dart:\d+').firstMatch(d.toString()) == null ? '' : RegExp(r'[a-z_]+\.dart:\d+').allMatches(d.toString()).map((m) => m[0]).where((s) => s!.contains('shell') || s.contains('widgets') || s.contains('screen')).take(2).join(' ')}',
+      );
 
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues({});
@@ -52,7 +60,8 @@ void main() {
         final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
         final repo = TpqRepository(db);
         await repo.upsertProfile(
-          namaTpq: 'TPQ Tahfidzul Quran Nurul Hidayah Al-Islamiyyah Cibiru Hilir',
+          namaTpq:
+              'TPQ Tahfidzul Quran Nurul Hidayah Al-Islamiyyah Cibiru Hilir',
           namaKepalaTpq: 'Ustadz Muhammad Abdurrahman Al-Faruqi, S.Pd.I.',
           nominalInfaqDefault: 100000,
         );
@@ -61,7 +70,10 @@ void main() {
           noWa: '081234567890',
         );
         var sId = 0;
-        for (final n in ['Muhammad Zaki Abdurrahman Al-Ghifari Ramadhan', 'Aisyah Humaira Putri Salsabila Azzahra']) {
+        for (final n in [
+          'Muhammad Zaki Abdurrahman Al-Ghifari Ramadhan',
+          'Aisyah Humaira Putri Salsabila Azzahra',
+        ]) {
           sId = await repo.saveSantri(
             nama: n,
             namaWali: 'Bapak Hendra Kusuma Wijaya',
@@ -111,7 +123,9 @@ void main() {
 
         Future<void> open(LoginSession? session) async {
           await tester.pumpWidget(const SizedBox());
-          await tester.pumpWidget(QalunaApp(repo: repo, initialSession: session));
+          await tester.pumpWidget(
+            QalunaApp(repo: repo, initialSession: session),
+          );
           await settle();
         }
 
@@ -191,21 +205,43 @@ void main() {
         await tapAndClose('Ekspor / Pulihkan Backup (.tpqbak AES-256)', '');
         await tapAndClose('Pengaturan QRIS, TTD Piagam & Rapor Web', 'Batal');
 
-        Future<void> tabs(String role, LoginSession session, List<String> labels) async {
+        Future<void> tabs(
+          String role,
+          LoginSession session,
+          List<String> labels,
+        ) async {
           await open(session);
           for (final l in labels) {
             where = '$role $l';
-            await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(l)));
+            await tester.tap(
+              find.descendant(
+                of: find.byType(NavigationBar),
+                matching: find.text(l),
+              ),
+            );
             await settle();
           }
         }
 
-        await tabs('ustadz', LoginSession(role: QalunaRole.ustadz, ustadzId: uId, ustadzNama: 'Ustadzah Siti Nur Aisyah'),
-            ['Antrean', 'Absen', 'Simak', 'Pembantu', 'Murajaah']);
-        await tabs('wali', LoginSession(role: QalunaRole.wali, waliSantriId: sId),
-            ['Pesan WA', 'Rapor', 'Peta Juz 30', 'Bayar Infaq']);
-        await tabs('mentor', const LoginSession(role: QalunaRole.mentor, mentorNama: 'Kakak Ali'),
-            ['Adik Kelas', 'Simak Draf', 'Kirim Ustadz']);
+        await tabs(
+          'ustadz',
+          LoginSession(
+            role: QalunaRole.ustadz,
+            ustadzId: uId,
+            ustadzNama: 'Ustadzah Siti Nur Aisyah',
+          ),
+          ['Antrean', 'Absen', 'Simak', 'Pembantu', 'Murajaah'],
+        );
+        await tabs(
+          'wali',
+          LoginSession(role: QalunaRole.wali, waliSantriId: sId),
+          ['Pesan WA', 'Rapor', 'Peta Juz 30', 'Bayar Infaq'],
+        );
+        await tabs(
+          'mentor',
+          const LoginSession(role: QalunaRole.mentor, mentorNama: 'Kakak Ali'),
+          ['Adik Kelas', 'Simak Draf', 'Kirim Ustadz'],
+        );
 
         await tester.pumpWidget(const SizedBox());
         await db.close();
@@ -215,19 +251,24 @@ void main() {
     });
   }
 
-  testWidgets('create-PIN dialog rejects empty and mismatched PINs', (tester) async {
+  testWidgets('create-PIN dialog rejects empty and mismatched PINs', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     String? result;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => TextButton(
-          onPressed: () async => result = await showCreatePinDialog(context, namaTpq: 'TPQ A'),
-          child: const Text('buka'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async =>
+                result = await showCreatePinDialog(context, namaTpq: 'TPQ A'),
+            child: const Text('buka'),
+          ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('buka'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextField);
@@ -235,7 +276,10 @@ void main() {
     await tester.enterText(fields.at(1), '1234');
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('PIN wajib diisi').hitTestable(), findsOneWidget);
+    expect(
+      find.textContaining('PIN wajib diisi').hitTestable(),
+      findsOneWidget,
+    );
 
     await tester.enterText(fields.at(0), '4321');
     await tester.tap(find.text('Simpan'));
@@ -252,7 +296,11 @@ void main() {
   test('saving one setting keeps the others', () async {
     final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
     final repo = TpqRepository(db);
-    await repo.upsertProfile(namaTpq: 'TPQ A', nominalInfaqDefault: 50000, appLockEnabled: true);
+    await repo.upsertProfile(
+      namaTpq: 'TPQ A',
+      nominalInfaqDefault: 50000,
+      appLockEnabled: true,
+    );
     await repo.upsertProfile(namaTpq: 'TPQ A', qrisMode: 'DINAMIS_UNIK');
     final profile = await repo.getProfile();
     expect(profile?['app_lock_enabled'], 1);

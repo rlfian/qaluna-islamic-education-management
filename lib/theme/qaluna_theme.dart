@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'tpq_tokens.dart';
 
 ThemeData buildQalunaTheme() {
@@ -45,7 +46,10 @@ ThemeData buildQalunaTheme() {
       style: ElevatedButton.styleFrom(
         backgroundColor: TPQTokens.brandGreenCta,
         foregroundColor: Colors.white,
-        minimumSize: const Size(TPQTokens.minTouchTarget, TPQTokens.minTouchTarget),
+        minimumSize: const Size(
+          TPQTokens.minTouchTarget,
+          TPQTokens.minTouchTarget,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(TPQTokens.radiusButton),
@@ -56,7 +60,10 @@ ThemeData buildQalunaTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: TPQTokens.brandEmeraldDeep,
-        minimumSize: const Size(TPQTokens.minTouchTarget, TPQTokens.minTouchTarget),
+        minimumSize: const Size(
+          TPQTokens.minTouchTarget,
+          TPQTokens.minTouchTarget,
+        ),
         side: const BorderSide(color: TPQTokens.borderCard, width: 1.2),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         shape: RoundedRectangleBorder(
@@ -79,9 +86,15 @@ ThemeData buildQalunaTheme() {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(TPQTokens.radiusButton),
-        borderSide: const BorderSide(color: TPQTokens.brandEmeraldDeep, width: 1.8),
+        borderSide: const BorderSide(
+          color: TPQTokens.brandEmeraldDeep,
+          width: 1.8,
+        ),
       ),
-      labelStyle: const TextStyle(color: TPQTokens.textMuted, fontWeight: FontWeight.w600),
+      labelStyle: const TextStyle(
+        color: TPQTokens.textMuted,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     textTheme: base.textTheme.apply(
       bodyColor: TPQTokens.textDark,

@@ -5,7 +5,13 @@ class SurahMeta {
   final int juzAwal;
   final int juzAkhir;
 
-  const SurahMeta(this.nomor, this.nama, this.jumlahAyat, this.juzAwal, this.juzAkhir);
+  const SurahMeta(
+    this.nomor,
+    this.nama,
+    this.jumlahAyat,
+    this.juzAwal,
+    this.juzAkhir,
+  );
 }
 
 abstract final class KurikulumMateri {
