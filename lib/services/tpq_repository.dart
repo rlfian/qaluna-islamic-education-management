@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:math';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import '../data/surah_lookup.dart';
@@ -63,8 +65,20 @@ class TpqRepository {
 
   Future<Map<String, Object?>?> getProfile() async {
     final rows = await db.query('tpq_profile', where: 'id = 1', limit: 1);
-    return rows.isEmpty ? null : rows.first;
+    if (rows.isEmpty) return null;
+    if (!Platform.isIOS) return rows.first;
+    final docs = (await getApplicationDocumentsDirectory()).path;
+    return {
+      ...rows.first,
+      for (final key in const ['ttd_image_path', 'qris_image_path'])
+        key: rebaseAppFile(rows.first[key] as String?, docs),
+    };
   }
+
+  /// iOS moves the app folder on every update, so a stored absolute path goes
+  /// stale; the file itself is still in the current documents folder.
+  static String? rebaseAppFile(String? stored, String documentsDir) =>
+      stored == null || stored.isEmpty ? stored : p.join(documentsDir, p.basename(stored));
 
   Future<void> upsertProfile({
     String? kodeTpq,
