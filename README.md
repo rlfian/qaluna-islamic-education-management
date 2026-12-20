@@ -11,6 +11,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-Dart_3.14-02569B?logo=flutter&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-offline--first-003B57?logo=sqlite&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-opsional-3FCF8E?logo=supabase&logoColor=white)
+[![Lisensi](https://img.shields.io/badge/lisensi-GPL--3.0-blue)](LICENSE)
 
 [**Unduh di Google Play**](https://play.google.com/store/apps/details?id=app.project.kelompok6) ·
 [Kebijakan Privasi](docs/PRIVACY_POLICY.md) ·
@@ -33,6 +34,7 @@
 - [Desain UI/UX](#desain-uiux)
 - [Keamanan dan privasi](#keamanan-dan-privasi)
 - [Pengembang](#pengembang)
+- [Lisensi](#lisensi)
 
 ## Tentang QALUNA
 
@@ -78,6 +80,12 @@ Aplikasi ini gratis, tanpa iklan, dan **bisa dipakai penuh tanpa internet maupun
 | Laporan mengaji | Rapor | Peta Juz 30 |
 |:---:|:---:|:---:|
 | <img src="assets/playstore/screenshots/05_wali_laporan.png" width="230" alt="Kartu laporan mengaji anak"> | <img src="assets/playstore/screenshots/extra/wali_rapor.png" width="230" alt="Rapor santri dan riwayat setoran"> | <img src="assets/playstore/screenshots/06_wali_peta_juz30.png" width="230" alt="Peta progres 37 surat Juz 30"> |
+
+### Santri Senior (Mentor Sebaya)
+
+| Daftar adik kelas | Simak dan simpan draf | Kirim ke Ustadz |
+|:---:|:---:|:---:|
+| <img src="assets/playstore/screenshots/extra/mentor_adik_kelas.png" width="230" alt="Daftar adik kelas yang dapat disimak"> | <img src="assets/playstore/screenshots/extra/mentor_simak_draf.png" width="230" alt="Formulir simak bacaan sebagai draf"> | <img src="assets/playstore/screenshots/extra/mentor_kirim_ustadz.png" width="230" alt="Daftar draf yang siap dikirim ke Ustadz"> |
 
 ## Fitur
 
@@ -296,3 +304,9 @@ Rincian lengkap ada di [Kebijakan Privasi](docs/PRIVACY_POLICY.md). Untuk mengha
 Dikembangkan oleh **tim QALUNA (Kelompok 6)** dan diterbitkan di Google Play oleh **LABKOMIF UIN Bandung**.
 
 Menemukan masalah atau punya saran? Buat [issue di GitHub](https://github.com/rlfian/qaluna-islamic-education-management/issues) atau hubungi rlfiann26@gmail.com.
+
+## Lisensi
+
+Copyright (C) 2026 Tim QALUNA (Kelompok 6)
+
+QALUNA adalah perangkat lunak bebas di bawah [GNU General Public License versi 3](LICENSE). Anda boleh memakai, mempelajari, mengubah, dan menyebarkannya. Jika menyebarkan versi asli atau ubahannya, Anda wajib menyertakan kode sumbernya dengan lisensi yang sama. Perangkat lunak ini diberikan tanpa jaminan apa pun.
