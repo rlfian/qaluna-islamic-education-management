@@ -35,7 +35,10 @@ void main() {
 
     test('builds wa.me URI and combined family message', () {
       final uri = WaService.buildWaUri('6281234567890', 'Assalamualaikum');
-      expect(uri.toString(), 'https://wa.me/6281234567890?text=Assalamualaikum');
+      expect(
+        uri.toString(),
+        'https://wa.me/6281234567890?text=Assalamualaikum',
+      );
 
       final famMsg = WaService.buildCombinedFamilyInfaqMessage(
         namaTpq: 'TPQ Al-Ikhlas',
@@ -67,58 +70,64 @@ void main() {
       final staticQris = buildSampleStaticQris();
       expect(QrisService.isValidQrisPayload(staticQris), isTrue);
 
-      final dynamicQris = QrisService.convertStaticToDynamicQris(staticQris, 1000);
+      final dynamicQris = QrisService.convertStaticToDynamicQris(
+        staticQris,
+        1000,
+      );
       expect(QrisService.isValidQrisPayload(dynamicQris), isTrue);
       expect(dynamicQris, contains('010212'));
       expect(dynamicQris, contains('54041000'));
     });
 
-    test('Smart Paste matches exact, family group, and 0.7% MDR deducted amounts', () {
-      final candidates = [
-        const TagihanMatchCandidate(
-          tagihanId: 1,
-          santriId: 1,
-          namaSantri: 'Ahmad',
-          periodeBulan: '2026-12',
-          nominalQrisUnik: 100007,
-        ),
-        const TagihanMatchCandidate(
-          tagihanId: 2,
-          santriId: 2,
-          namaSantri: 'Aisyah',
-          periodeBulan: '2026-12',
-          nominalQrisUnik: 100025,
-          grupBayarKode: 25,
-          combinedGroupTotal: 200025,
-        ),
-      ];
+    test(
+      'Smart Paste matches exact, family group, and 0.7% MDR deducted amounts',
+      () {
+        final candidates = [
+          const TagihanMatchCandidate(
+            tagihanId: 1,
+            santriId: 1,
+            namaSantri: 'Ahmad',
+            periodeBulan: '2026-12',
+            nominalQrisUnik: 100007,
+          ),
+          const TagihanMatchCandidate(
+            tagihanId: 2,
+            santriId: 2,
+            namaSantri: 'Aisyah',
+            periodeBulan: '2026-12',
+            nominalQrisUnik: 100025,
+            grupBayarKode: 25,
+            combinedGroupTotal: 200025,
+          ),
+        ];
 
-      final m1 = QrisService.parseBankMutationSmartPaste(
-        'CR QRIS Masuk Rp 100.007 dari Bpk Budi',
-        candidates,
-      );
-      expect(m1.length, 1);
-      expect(m1.first.candidate.tagihanId, 1);
-      expect(m1.first.estimatedMdrPercent, 0.0);
+        final m1 = QrisService.parseBankMutationSmartPaste(
+          'CR QRIS Masuk Rp 100.007 dari Bpk Budi',
+          candidates,
+        );
+        expect(m1.length, 1);
+        expect(m1.first.candidate.tagihanId, 1);
+        expect(m1.first.estimatedMdrPercent, 0.0);
 
-      // 0.7% MDR on 100007 => 99307
-      final m2 = QrisService.parseBankMutationSmartPaste(
-        'QRIS Settlement 99.307',
-        candidates,
-      );
-      expect(m2.length, 1);
-      expect(m2.first.candidate.tagihanId, 1);
-      expect(m2.first.estimatedMdrPercent, 0.7);
+        // 0.7% MDR on 100007 => 99307
+        final m2 = QrisService.parseBankMutationSmartPaste(
+          'QRIS Settlement 99.307',
+          candidates,
+        );
+        expect(m2.length, 1);
+        expect(m2.first.candidate.tagihanId, 1);
+        expect(m2.first.estimatedMdrPercent, 0.7);
 
-      // Family combined total 200.025
-      final m3 = QrisService.parseBankMutationSmartPaste(
-        'TRF MASUK Rp200.025',
-        candidates,
-      );
-      expect(m3.length, 1);
-      expect(m3.first.candidate.tagihanId, 2);
-      expect(m3.first.isGroupMatch, isTrue);
-    });
+        // Family combined total 200.025
+        final m3 = QrisService.parseBankMutationSmartPaste(
+          'TRF MASUK Rp200.025',
+          candidates,
+        );
+        expect(m3.length, 1);
+        expect(m3.first.candidate.tagihanId, 2);
+        expect(m3.first.isGroupMatch, isTrue);
+      },
+    );
   });
 
   group('MurajaahService', () {
@@ -167,13 +176,15 @@ void main() {
 
       // .tpqdraft integrity check
       final env = BackupSyncService.buildTpqDraftEnvelope([
-        {'sync_uuid': 'u1', 'santri_uuid': 's1', 'surat_atau_jilid': 'An-Nas'}
+        {'sync_uuid': 'u1', 'santri_uuid': 's1', 'surat_atau_jilid': 'An-Nas'},
       ]);
       final parsed = BackupSyncService.parseAndVerifyTpqDraft(env);
       expect(parsed.length, 1);
 
       expect(
-        () => BackupSyncService.parseAndVerifyTpqDraft(env.replaceFirst('An-Nas', 'Tampered')),
+        () => BackupSyncService.parseAndVerifyTpqDraft(
+          env.replaceFirst('An-Nas', 'Tampered'),
+        ),
         throwsFormatException,
       );
 
@@ -184,8 +195,14 @@ void main() {
 
   test('iOS: stored image paths follow the current app folder', () {
     const docs = '/new/Documents';
-    expect(TpqRepository.rebaseAppFile('/old/Documents/qris.png', docs), endsWith('qris.png'));
-    expect(TpqRepository.rebaseAppFile('/old/Documents/qris.png', docs), startsWith(docs));
+    expect(
+      TpqRepository.rebaseAppFile('/old/Documents/qris.png', docs),
+      endsWith('qris.png'),
+    );
+    expect(
+      TpqRepository.rebaseAppFile('/old/Documents/qris.png', docs),
+      startsWith(docs),
+    );
     expect(TpqRepository.rebaseAppFile(null, docs), isNull);
     expect(TpqRepository.rebaseAppFile('', docs), '');
   });
