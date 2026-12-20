@@ -1,0 +1,5 @@
+#include "Generated.xcconfig"
+
+// Default when Google Sign-In is not configured; override it in Google.xcconfig.
+GOOGLE_IOS_REVERSED_CLIENT_ID=qaluna-google-not-configured
+#include? "Google.xcconfig"

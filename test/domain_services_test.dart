@@ -182,6 +182,14 @@ void main() {
     });
   });
 
+  test('iOS: stored image paths follow the current app folder', () {
+    const docs = '/new/Documents';
+    expect(TpqRepository.rebaseAppFile('/old/Documents/qris.png', docs), endsWith('qris.png'));
+    expect(TpqRepository.rebaseAppFile('/old/Documents/qris.png', docs), startsWith(docs));
+    expect(TpqRepository.rebaseAppFile(null, docs), isNull);
+    expect(TpqRepository.rebaseAppFile('', docs), '');
+  });
+
   group('AuthService', () {
     test('hashes and verifies Kepala PIN, per-Ustadz PIN, and Mentor code securely', () async {
       SharedPreferences.setMockInitialValues({});
