@@ -118,7 +118,7 @@ Untuk menjaga biaya operasional **Rp0** tanpa konflik penimpaan database SQLite 
 
 ## 5. Perancangan Basis Data & ERD (SQLite Offline-First)
 
-Sistem menggunakan basis data lokal **SQLite** (*Drift* di Flutter atau *Room* di Kotlin) dengan `PRAGMA foreign_keys = ON` dan kontrol versi skema eksplisit (`PRAGMA user_version` / `schemaVersion`).
+Sistem menggunakan basis data lokal **SQLite** melalui paket `sqflite` pada Flutter. `DatabaseHelper` mengaktifkan `PRAGMA foreign_keys = ON` dan mengelola versi skema melalui `schemaVersion` pada `openDatabase` serta callback `onUpgrade` (versi saat ini: `2`).
 
 ### 5.1 Pemetaan Relasi Antar Entitas (ERD Cardinality)
 * `tpq_profile` adalah **konfigurasi singleton** (`id = 1 CHECK (id = 1)`).
@@ -285,15 +285,16 @@ Sistem menggunakan basis data lokal **SQLite** (*Drift* di Flutter atau *Room* d
 * `CREATE INDEX idx_tagihan_periode ON tagihan_infaq(periode_bulan, status_pembayaran);`
 * `CREATE INDEX idx_progres_murajaah ON progres_surat(jadwal_murajaah_berikutnya, status_hafalan);`
 * `CREATE INDEX idx_kas_tgl ON kas_tpq(tanggal, jenis);`
-* **Migrasi & Kompatibilitas Backup:** Setiap perubahan skema menaikkan `schemaVersion` di Drift/Room dengan skrip migrasi teruji. Berkas `.tpqbak`, `.tpqroster`, dan `.tpqdraft` menyertakan field `schema_version` agar proses impor aman lintas versi aplikasi.
+* **Migrasi & Kompatibilitas Backup:** Perubahan skema dikelola melalui `DatabaseHelper.schemaVersion` dan callback `onUpgrade` pada `sqflite`. Berkas `.tpqbak`, `.tpqroster`, dan `.tpqdraft` menyertakan field `schema_version` agar proses impor dapat memeriksa versi skema.
 
 ---
 
 ## 6. Arsitektur Teknis "Zero-Server Cost", Ergonomi UI, Keamanan & Play Store
 
 1. **Stack, Ukuran Bundel (`< 20 MB`) & Visibilitas Android 11+:**
-   * Flutter (Dart) + `Drift (SQLite)` atau Android Native (Kotlin + Jetpack Compose + `Room`), dengan *R8/ProGuard shrinking* dan *split-per-ABI*.
-   * **Tanpa FFmpeg atau font berat:** Audio memakai `MediaRecorder` native Android (`.m4a`), Kartu PNG memakai Canvas native, Rapor/Sertifikat PDF memakai `PdfDocument` / paket PDF ringan, serta maksimal **1 font Arab subset ringan** + font sistem UI agar `.aab` terjaga `< 20 MB` di HP RAM 2–3 GB.
+   * **Stack implementasi:** Flutter (Dart) dengan SQLite melalui paket `sqflite`. Implementasi saat ini tidak menggunakan Drift/Room atau Android Native Kotlin + Jetpack Compose.
+   * **Audio dan dokumen:** Perekaman audio menggunakan paket Flutter `record` (`AudioRecorder`) dengan AAC-LC, `.m4a`, 32 kbps, mono, dan sample rate 22.050 Hz. Rapor dan piagam PDF dibuat dengan paket `pdf`. Status implementasi Kartu PNG/Canvas native dan Android `PdfDocument` dicatat di [ARSITEKTUR.md](ARSITEKTUR.md). FR-03 tetap menyebut `MediaRecorder` sebagai rumusan kebutuhan fungsional; bagian kebutuhan tersebut tidak diubah.
+   * Target ukuran `.aab` `< 20 MB`, *R8/ProGuard shrinking*, *split-per-ABI*, dan pembatasan font merupakan target rancangan; ukuran dan konfigurasi rilis perlu dikonfirmasi dari konfigurasi/build Android.
    * **Manifest `<queries>`:** Mendeklarasikan visibilitas paket `com.whatsapp` dan `com.whatsapp.w4b` (WhatsApp Business) di `AndroidManifest.xml` agar Intent di Android 11+ berjalan andal.
 
 2. **Ergonomi UI/UX Lapangan & Aksesibilitas:**
@@ -301,13 +302,13 @@ Sistem menggunakan basis data lokal **SQLite** (*Drift* di Flutter atau *Room* d
    * **Target Sentuh & Keterbacaan:** Area sentuh minimal `48×48dp` pada seluruh tombol nilai/absen, kontras WCAG AA untuk pemakaian di teras sore, *safe-area* (`WindowInsets`) terjaga, dan teks Arab/Latin *RTL-safe*.
 
 3. **Keamanan Data, Privasi & Kepatuhan Google Play Console:**
-   * **Backup Terenkripsi `.tpqbak` & Recovery Key:** Berkas ekspor lokal dienkripsi **AES-256-GCM** (passphrase/PIN via PBKDF2), tanpa cache `.m4a` secara default (< 1 MB). Saat enkripsi diaktifkan, aplikasi menampilkan **Recovery Key Kertas** sekali tampil untuk dicatat di buku fisik TPQ beserta peringatan bahwa sandi tidak dapat di-reset tanpa kunci pemulihan.
+   * **Backup Terenkripsi `.tpqbak` & Recovery Key:** Berkas ekspor lokal dienkripsi **AES-256-GCM** (passphrase/PIN melalui **PBKDF2-HMAC-SHA256, 100.000 iterasi**), tanpa cache `.m4a` secara default (< 1 MB). Saat enkripsi diaktifkan, aplikasi menampilkan **Recovery Key Kertas** sekali tampil untuk dicatat di buku fisik TPQ beserta peringatan bahwa sandi tidak dapat di-reset tanpa kunci pemulihan.
    * ***App Lock* Menu Sensitif:** Tab Infaq/Kas dan Pengaturan/Backup dapat dikunci dengan PIN atau biometrik perangkat.
    * **Izin Minimalis & SHA-1 Play App Signing:** Hanya memakai *User-Initiated Intent* (`wa.me`, `ACTION_SEND` + `FileProvider`). **Bebas** `NotificationListenerService`, `AccessibilityService`, dan SMS. Untuk fitur opsional *Google Drive AppData*, SHA-1 ***App Signing Key* Google Play Console** wajib didaftarkan di Google Cloud OAuth Client ID agar login berfungsi pada APK produksi Play Store.
    * **Privacy Policy & Borang Data Safety:** Halaman *Privacy Policy* statis gratis (GitHub Pages / Cloudflare Pages) selaras dengan pengisian *Data Safety* Play Console.
 
 4. **Strategi Cadangan Data Multi-Lapis (Rp0):**
-   * **Lapis 1 (Offline Universal — Wajib v1.0):** Export/Restore `.tpqbak` terenkripsi ke folder `Downloads` atau WhatsApp pribadi.
+   * **Lapis 1 (Offline Universal):** Implementasi menyediakan ekspor/pemulihan `.tpqbak` terenkripsi melalui layanan backup lokal.
    * **Lapis 2 (Otomatis Opsional):** *Google Drive AppData Folder API* milik akun Google pengurus TPQ.
 
 ---
@@ -332,6 +333,8 @@ Sistem menggunakan basis data lokal **SQLite** (*Drift* di Flutter atau *Room* d
 ---
 
 ## 8. Ringkasan Penyempurnaan Arsitektur (v1.0 → v2.2)
+
+**Catatan teknologi implementasi:** aplikasi saat ini menggunakan Flutter/Dart dan SQLite melalui `sqflite`, bukan Drift. Peta modul dan lapisan kode tersedia di [ARSITEKTUR.md](ARSITEKTUR.md).
 
 1. **Integritas State & Koreksi Kesalahan (v2.2):** Rekomputasi deterministik `progres_surat`/profil saat setoran diedit/dihapus, penghapusan otomatis `kas_tpq` saat `LUNAS` dibatalkan, lookup `jumlah_ayat` + toggle `is_lulus_tasmi`, serta pemisahan `TADARUS_ALQURAN` dari `TAHFIDZ_BARU`.
 2. **Alur Infaq & Operasional Nyata TPQ (v2.2):** Dukungan tagihan gabungan keluarga (`grup_bayar_kode`), tunggakan lintas bulan, bayar di muka, santri baru tengah bulan, normalisasi nomor WA `628...`, tombol *Hari Libur TPQ Global*, serta `ttd_image_path` untuk sertifikat PDF.
