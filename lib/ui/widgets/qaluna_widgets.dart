@@ -94,11 +94,17 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
   late String _metode;
   String _search = '';
   bool _perSurat = false;
+  final _aktif = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     _metode = widget.initialMetode;
+    // The open method may be further along the row.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _aktif.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.5);
+    });
   }
 
   void _pilih(String materi, [int? nomor]) =>
@@ -123,6 +129,7 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
               children: [
                 for (final m in KurikulumMateri.semuaMetodeSetoran)
                   Padding(
+                    key: m == widget.initialMetode ? _aktif : null,
                     padding: const EdgeInsets.only(right: 8),
                     child: Pilihan(KurikulumMateri.labelMetode(m), m == _metode, () => setState(() => _metode = m)),
                   ),
@@ -164,7 +171,7 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
                             ),
                             title: s.nama,
                             subtitle: '${s.jumlahAyat} ayat, juz ${s.juzAwal}'
-                                '${s.juzAkhir > s.juzAwal ? ' sampai ${s.juzAkhir}' : ''}, hal. ${Mushaf.halamanAyat(s.nomor, 1)}',
+                                '${s.juzAkhir > s.juzAwal ? '-${s.juzAkhir}' : ''}, hal. ${Mushaf.halamanAyat(s.nomor, 1)}',
                             trailing: Arab(namaSuratArab(s.nomor)),
                             padding: 8,
                             onTap: () => _pilih(s.nama, s.nomor),
@@ -205,7 +212,7 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
     Widget baris(int halaman, String judul, ({SurahMeta surat, int ayat}) awal, String awalan) => RuledRow(
           leading: BookCover(Jilid.fromLevel('Juz ${Mushaf.juzHalaman(halaman)}')),
           title: judul,
-          subtitle: '$awalan${awal.surat.nama} ayat ${awal.ayat}',
+          subtitle: '$awalan${awal.surat.nama} ${awal.ayat}',
           padding: 8,
           onTap: () => Navigator.pop(
               context, MateriSelection(metodeBacaan: _metode, suratAtauJilid: "Al-Qur'an", halaman: halaman)),
@@ -221,7 +228,7 @@ class _MateriPickerSheetState extends State<_MateriPickerSheet> {
     return [
       if (lanjut != null) _barisLanjut(lanjut),
       for (var j = 1; j <= 30; j++)
-        baris(Mushaf.halamanJuz(j), 'Juz $j', Mushaf.awalJuz(j), 'Halaman ${Mushaf.halamanJuz(j)}, '),
+        baris(Mushaf.halamanJuz(j), 'Juz $j', Mushaf.awalJuz(j), 'Hal. ${Mushaf.halamanJuz(j)}, '),
       const SizedBox(height: 12),
       const Tx.sub('Nomor halaman mengikuti mushaf 604 halaman (Madinah, 15 baris). '
           'Kalau mushaf santri berbeda, pilih Per surat.'),
