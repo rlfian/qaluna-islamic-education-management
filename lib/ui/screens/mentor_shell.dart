@@ -1,29 +1,24 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../data/surah_lookup.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/tpq_repository.dart';
-import '../../theme/tpq_tokens.dart';
 import '../widgets/qaluna_widgets.dart';
+import 'simak/simak_page.dart';
+import 'ustadz_shell.dart' show artiNilai, terakhirSingkat;
 
 class MentorShell extends StatefulWidget {
   final TpqRepository repo;
   final VoidCallback onSwitchRole;
   final String? initialMentorNama;
 
-  const MentorShell({
-    super.key,
-    required this.repo,
-    required this.onSwitchRole,
-    this.initialMentorNama,
-  });
+  const MentorShell({super.key, required this.repo, required this.onSwitchRole, this.initialMentorNama});
 
   @override
   State<MentorShell> createState() => _MentorShellState();
@@ -34,403 +29,340 @@ class _MentorShellState extends State<MentorShell> {
   bool _loading = true;
   Map<String, Object?>? _profile;
   List<Map<String, Object?>> _santriList = [];
+  List<Map<String, Object?>> _ustadzList = [];
   List<Map<String, Object?>> _draftList = [];
+  Map<int, Map<String, Object?>> _terakhir = {};
+  final _guard = TapGuard();
 
-  int? _selectedSantriId;
-  bool _isTempNewSantri = false;
-  final _tempNamaCtrl = TextEditingController();
-  final _mentorNamaCtrl = TextEditingController(text: 'Kakak Mentor');
-  String _metode = 'IQRO';
-  int? _nomorSurat;
-  String _suratAtauJilid = 'Iqro Jilid 1';
-  int _ayatMulai = 1;
-  int _ayatSelesai = 5;
-  String _kelancaran = 'LANCAR';
-  String _tajwid = 'B+';
+  late final String _nama =
+      (widget.initialMentorNama ?? '').trim().isEmpty ? 'Kakak pembantu' : widget.initialMentorNama!.trim();
 
   // Kept on disk: these drafts have no santri row yet, so SQLite cannot hold them.
   static const _tempDraftsKey = 'qaluna_mentor_temp_drafts_v1';
-  final List<Map<String, Object?>> _unsyncedTempDrafts = [];
-
-  Future<void> _loadTempDrafts() async {
-    final raw = (await SharedPreferences.getInstance()).getString(_tempDraftsKey);
-    if (raw == null || !mounted) return;
-    setState(() => _unsyncedTempDrafts
-      ..clear()
-      ..addAll((jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map))));
-  }
-
-  int? get _maxAyat =>
-      KurikulumMateri.isQuranAyatBased(_metode) && _nomorSurat != null
-          ? SurahLookup.byNomor(_nomorSurat!)?.jumlahAyat
-          : null;
-
-  Future<void> _editRange() async {
-    final r = await showRangeDialog(context, mulai: _ayatMulai, selesai: _ayatSelesai, max: _maxAyat);
-    if (r == null || !mounted) return;
-    setState(() {
-      _ayatMulai = r.mulai;
-      _ayatSelesai = r.selesai;
-    });
-  }
+  List<Map<String, Object?>> _baru = [];
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialMentorNama != null && widget.initialMentorNama!.isNotEmpty) {
-      _mentorNamaCtrl.text = widget.initialMentorNama!;
-    }
     _refresh();
-    _loadTempDrafts();
-  }
-
-  @override
-  void dispose() {
-    _tempNamaCtrl.dispose();
-    _mentorNamaCtrl.dispose();
-    super.dispose();
   }
 
   Future<void> _refresh() async {
-    setState(() => _loading = true);
     try {
       final profile = await widget.repo.getProfile();
       final santri = await widget.repo.listSantri(activeOnly: true);
+      final ustadz = await widget.repo.listUstadz(activeOnly: true);
       final drafts = await widget.repo.listSetoran(statusVerifikasi: 'DRAFT');
+      final terakhir = await widget.repo.latestSetoranBySantri();
+      final raw = (await SharedPreferences.getInstance()).getString(_tempDraftsKey);
       if (!mounted) return;
       setState(() {
         _profile = profile;
         _santriList = santri;
+        _ustadzList = ustadz;
         _draftList = drafts;
-        if (_selectedSantriId == null && santri.isNotEmpty) {
-          _selectedSantriId = santri.first['id'] as int;
-        }
+        _terakhir = terakhir;
+        _baru = [for (final e in jsonDecode(raw ?? '[]') as List) Map<String, Object?>.from(e as Map)];
       });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _importRoster() async {
-    final files = await FilePicker.pickFiles();
-    if (files.isEmpty) return;
-    final pf = files.first;
-    if (pf.path == null) return;
-    final ({int ustadzCount, int santriCount}) out;
-    try {
-      final bytes = await File(pf.path!).readAsBytes();
-      out = await BackupSyncService.importTpqRoster(widget.repo.db, utf8.decode(bytes));
-    } catch (_) {
-      if (mounted) await showActionMessage(context, 'File ini bukan roster .tpqroster yang valid.');
-      return;
-    }
+  Future<void> _simpanBaru(List<Map<String, Object?>> isi) async {
+    await (await SharedPreferences.getInstance()).setString(_tempDraftsKey, jsonEncode(isi));
+    await _refresh();
+  }
+
+  String get _sapaan => _nama.toLowerCase().startsWith('kak') ? _nama : 'Kak $_nama';
+
+  Future<void> _terimaDaftar() => _guard.run(() async {
+        final files = await FilePicker.pickFiles();
+        if (files.isEmpty || files.first.path == null) return;
+        try {
+          final out = await BackupSyncService.importTpqRoster(
+              widget.repo.db, utf8.decode(await File(files.first.path!).readAsBytes()));
+          await _refresh();
+          if (mounted) kabarkan(context, '${out.santriCount} santri diperbarui');
+        } catch (_) {
+          if (mounted) {
+            await showActionMessage(context, 'Berkas ini bukan daftar santri. Pilih berkas berakhiran .tpqroster dari HP ustadz.');
+          }
+        }
+      });
+
+  Future<void> _simak(Map<String, Object?> s) => _guard.run(() async {
+        final id = s['id'] as int;
+        // Drafts count too: they are newer than what the ustadz approved.
+        final riwayat = [
+          for (final r in await widget.repo.listSetoran(santriId: id))
+            if (r['status_verifikasi'] != 'REJECTED') r,
+        ];
+        if (!mounted) return;
+        final h = await buka<Object>(
+          context,
+          SimakPage(
+            nama: s['nama'] as String,
+            terakhir: terakhirSingkat(riwayat.firstOrNull),
+            bacaan: Bacaan.berikutnya(riwayat, s['level_bacaan'] as String? ?? '',
+                metodeUtama: _profile?['metode_bacaan_default'] as String? ?? 'IQRO'),
+            pembantu: true,
+          ),
+        );
+        if (h is! HasilSimak) return;
+        final b = h.bacaan;
+        final setoranId = await widget.repo.recordSetoran(
+          santriId: id,
+          metodeBacaan: b.metode,
+          nomorSurat: b.ayat ? b.nomorSurat : null,
+          suratAtauJilid: b.materi,
+          ayatMulai: b.mulai,
+          ayatSelesai: b.selesai,
+          ayatAtauHalaman: b.capaian(),
+          nilaiKelancaran: h.nilai,
+          nilaiTajwid: h.tajwid,
+          catatanUstadz: h.catatan,
+          statusVerifikasi: 'DRAFT',
+          pencatatNama: _sapaan,
+        );
+        await _tersimpan(s['nama'] as String, h.nilai, () async {
+          await widget.repo.deleteSetoran(setoranId);
+          await _refresh();
+        });
+      });
+
+  Future<void> _tersimpan(String nama, String nilai, Future<void> Function() urungkan) async {
     await _refresh();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Roster diimpor: ${out.santriCount} santri, ${out.ustadzCount} ustadz'),
-      ),
-    );
+    kabarkan(context, '${nama.split(' ').first} ${artiNilai(nilai)}, tersimpan', aksi: 'Urungkan', onAksi: urungkan);
   }
 
-  Future<void> _saveDraft() async {
-    final capaian = KurikulumMateri.isQuranAyatBased(_metode)
-        ? 'ayat $_ayatMulai-$_ayatSelesai'
-        : 'hal. $_ayatMulai-$_ayatSelesai';
-
-    if (_isTempNewSantri) {
-      if (_tempNamaCtrl.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Masukkan nama santri baru terlebih dahulu')),
+  Future<void> _adikBaru() => _guard.run(() async {
+        final data = await buka<({String nama, String level})>(context, const _AdikBaruPage());
+        if (data == null || !mounted) return;
+        final h = await buka<Object>(
+          context,
+          SimakPage(nama: data.nama, terakhir: 'Setoran pertama', bacaan: Bacaan.berikutnya(const [], data.level), pembantu: true),
         );
-        return;
-      }
-      _unsyncedTempDrafts.add({
-        'sync_uuid': const Uuid().v4(),
-        'santri_uuid': const Uuid().v4(),
-        'is_new_santri': true,
-        'temp_nama_santri': _tempNamaCtrl.text.trim(),
-        'tanggal_waktu': DateTime.now().toIso8601String(),
-        'metode_bacaan': _metode,
-        'nomor_surat': _nomorSurat,
-        'surat_atau_jilid': _suratAtauJilid,
-        'ayat_mulai': _ayatMulai,
-        'ayat_selesai': _ayatSelesai,
-        'ayat_atau_halaman': capaian,
-        'is_lulus_tasmi': 0,
-        'nilai_kelancaran': _kelancaran,
-        'nilai_tajwid': _tajwid,
-        'pencatat_nama': _mentorNamaCtrl.text.trim(),
+        if (h is! HasilSimak) return;
+        final uuid = const Uuid().v4();
+        await _simpanBaru([
+          ..._baru,
+          {
+            'sync_uuid': uuid,
+            'santri_uuid': const Uuid().v4(),
+            'is_new_santri': true,
+            'temp_nama_santri': data.nama,
+            'temp_level_bacaan': data.level,
+            'tanggal_waktu': DateTime.now().toIso8601String(),
+            'pencatat_nama': _sapaan,
+            ..._isian(h),
+          },
+        ]);
+        await _tersimpan(data.nama, h.nilai, () => _simpanBaru([for (final x in _baru) if (x['sync_uuid'] != uuid) x]));
       });
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tempDraftsKey, jsonEncode(_unsyncedTempDrafts));
-      if (!mounted) return;
-      _tempNamaCtrl.clear();
-      setState(() => _tab = 2);
-      return;
-    }
 
-    if (_selectedSantriId == null) {
-      await showActionMessage(context, 'Belum ada santri yang dipilih. Tambahkan atau pilih santri terlebih dahulu.');
+  static Map<String, Object?> _isian(HasilSimak h) => {
+        'metode_bacaan': h.bacaan.metode,
+        'nomor_surat': h.bacaan.nomorSurat,
+        'surat_atau_jilid': h.bacaan.materi,
+        'ayat_mulai': h.bacaan.mulai,
+        'ayat_selesai': h.bacaan.selesai,
+        'ayat_atau_halaman': h.bacaan.capaian(lulus: h.lulus),
+        'is_lulus_tasmi': h.lulus ? 1 : 0,
+        'nilai_kelancaran': h.nilai,
+        'nilai_tajwid': h.tajwid,
+        'catatan_ustadz': h.catatan,
+      };
+
+  Future<void> _ubah(Map<String, Object?> d) async {
+    final baru = d['id'] == null;
+    final nama = (baru ? d['temp_nama_santri'] : d['nama_santri']) as String;
+    final h = await buka<Object>(context, PerbaikiPage(nama: nama, setoran: d, draf: true));
+    if (h == null) return;
+    if (baru) {
+      await _simpanBaru([
+        for (final x in _baru)
+          if (x['sync_uuid'] != d['sync_uuid']) x else if (h is HasilSimak) {...x, ..._isian(h)},
+      ]);
       return;
     }
-    await widget.repo.recordSetoran(
-      santriId: _selectedSantriId!,
-      metodeBacaan: _metode,
-      nomorSurat: KurikulumMateri.isQuranAyatBased(_metode) ? _nomorSurat : null,
-      suratAtauJilid: _suratAtauJilid,
-      ayatMulai: _ayatMulai,
-      ayatSelesai: _ayatSelesai,
-      ayatAtauHalaman: capaian,
-      nilaiKelancaran: _kelancaran,
-      nilaiTajwid: _tajwid,
-      statusVerifikasi: 'DRAFT',
-      pencatatNama: _mentorNamaCtrl.text.trim(),
-    );
+    final id = d['id'] as int;
+    if (h is HasilSimak) {
+      await widget.repo.updateSetoran(
+        setoranId: id,
+        metodeBacaan: h.bacaan.metode,
+        nomorSurat: h.bacaan.nomorSurat,
+        suratAtauJilid: h.bacaan.materi,
+        ayatMulai: h.bacaan.mulai,
+        ayatSelesai: h.bacaan.selesai,
+        ayatAtauHalaman: h.bacaan.capaian(lulus: h.lulus),
+        isLulusTasmi: h.lulus,
+        nilaiKelancaran: h.nilai,
+        nilaiTajwid: h.tajwid,
+        catatanUstadz: h.catatan,
+      );
+    } else {
+      await widget.repo.deleteSetoran(id);
+    }
     await _refresh();
-    if (mounted) setState(() => _tab = 2);
   }
 
-  Future<void> _exportDraftPackage() async {
-    final santriMap = {for (final s in _santriList) s['id'] as int: s['uuid'] as String};
-    final payloads = <Map<String, Object?>>[
-      ..._draftList.map((d) => {
-            'sync_uuid': d['sync_uuid'],
-            'santri_uuid': santriMap[d['santri_id'] as int],
-            'tanggal_waktu': d['tanggal_waktu'],
-            'metode_bacaan': d['metode_bacaan'],
-            'nomor_surat': d['nomor_surat'],
-            'surat_atau_jilid': d['surat_atau_jilid'],
-            'ayat_mulai': d['ayat_mulai'],
-            'ayat_selesai': d['ayat_selesai'],
-            'ayat_atau_halaman': d['ayat_atau_halaman'],
-            'is_lulus_tasmi': d['is_lulus_tasmi'],
-            'nilai_kelancaran': d['nilai_kelancaran'],
-            'nilai_tajwid': d['nilai_tajwid'],
-            'catatan_ustadz': d['catatan_ustadz'],
-            'pencatat_nama': d['pencatat_nama'],
-          }),
-      ..._unsyncedTempDrafts,
-    ];
-    if (payloads.isEmpty) return;
+  Future<void> _kirim({required bool wa}) => _guard.run(() async {
+        final uuid = {for (final s in _santriList) s['id'] as int: s['uuid'] as String};
+        const kolom = [
+          'sync_uuid', 'tanggal_waktu', 'metode_bacaan', 'nomor_surat', 'surat_atau_jilid', 'ayat_mulai', //
+          'ayat_selesai', 'ayat_atau_halaman', 'is_lulus_tasmi', 'nilai_kelancaran', 'nilai_tajwid',
+          'catatan_ustadz', 'pencatat_nama',
+        ];
+        final isi = <Map<String, Object?>>[
+          for (final d in _draftList) {'santri_uuid': uuid[d['santri_id']], for (final k in kolom) k: d[k]},
+          ..._baru,
+        ];
+        await bagikanBerkas(
+          'qaluna_draf_${TpqRepository.todayYmd()}.tpqdraft',
+          BackupSyncService.buildTpqDraftEnvelope(isi),
+          wa
+              ? "Assalamu'alaikum, ini ${isi.length} catatan setoran dari $_sapaan. Buka di QALUNA, menu Periksa."
+              : 'Catatan setoran dari $_sapaan',
+        );
+      });
 
-    final envelope = BackupSyncService.buildTpqDraftEnvelope(payloads);
-    final dir = await getTemporaryDirectory();
-    final file = File(p.join(dir.path, 'qaluna_draf_${TpqRepository.todayYmd()}.tpqdraft'));
-    await file.writeAsString(envelope);
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path)],
-        text: 'Draf Setoran Santri Senior (.tpqdraft)',
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: _tab == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _tab = 0);
+        },
+        child: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _loading
+                ? const [BilahJudul('Adik kelas'), Expanded(child: KerangkaMuat('Mengambil data santri'))]
+                : _tab == 0
+                    ? _adikKelas()
+                    : _halamanKirim(),
+          ),
+          bottomNavigationBar: QalunaNavBar(
+            currentIndex: _tab,
+            onTap: (i) => setState(() => _tab = i),
+            items: [
+              (icon: Ikon.people, label: 'Adik kelas', badge: 0),
+              (icon: Ikon.send, label: 'Kirim', badge: _draftList.length + _baru.length),
+            ],
+          ),
+        ),
+      );
+
+  Widget _isi(List<Widget> children, {EdgeInsets padding = const EdgeInsets.fromLTRB(20, 0, 20, 24)}) =>
+      Expanded(child: ListView(padding: padding, children: children));
+
+  String get _ustadz => _ustadzList.length == 1 ? _ustadzList.first['nama'] as String : 'ustadz';
+
+  List<Widget> _adikKelas() {
+    final draf = <Object?, Map<String, Object?>>{};
+    for (final d in _draftList) {
+      draf.putIfAbsent(d['santri_id'], () => d);
+    }
+    return [
+      BilahBeranda(
+        title: "Assalamu'alaikum, $_sapaan",
+        subtitle: _santriList.isEmpty ? 'Bantu $_ustadz menyimak' : 'Bantu $_ustadz menyimak ${_santriList.length} adik',
+        right: AccountMenu(nama: _nama, onRefresh: _refresh, onLogout: widget.onSwitchRole),
       ),
-    );
+      _isi(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), [
+        if (_santriList.isEmpty)
+          Kosong('Belum ada daftar adik', 'Minta berkas daftar santri dari HP ustadz, lalu terima di sini.',
+              actions: [Btn('Terima daftar dari HP ustadz', _terimaDaftar)]),
+        for (final s in _santriList)
+          RuledRow(
+            leading: BookCover(Jilid.fromLevel(s['level_bacaan'] as String?)),
+            title: s['nama'] as String,
+            subtitle: draf[s['id']] == null
+                ? jilidDanLanjutan(s['level_bacaan'], _terakhir[s['id']])
+                : '${isiSetoran(draf[s['id']]!)}, ${artiNilai(draf[s['id']]!['nilai_kelancaran'])}',
+            padding: 8,
+            onTap: () => _simak(s),
+          ),
+        const SizedBox(height: 20),
+        Btn('Ada adik baru', _adikBaru, line: true, icon: Ikon.plus),
+        if (_santriList.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Center(child: Tautan('Perbarui daftar dari HP ustadz', _terimaDaftar)),
+        ],
+      ]),
+    ];
+  }
+
+  List<Widget> _halamanKirim() {
+    final semua = [..._draftList, ..._baru];
+    return [
+      const BilahJudul('Kirim'),
+      _isi([
+        if (semua.isEmpty)
+          const Kosong('Belum ada catatan', 'Simak adik kelas dulu. Catatannya terkumpul di sini.')
+        else
+          Tx.sub('${semua.length} catatan siap diperiksa $_ustadz.'),
+        const SizedBox(height: 8),
+        for (final d in semua)
+          RuledRow(
+            leading: BookCover(Jilid.fromLevel(
+                KurikulumMateri.isQuranAyatBased(d['metode_bacaan'] as String) ? 'Juz 30' : d['surat_atau_jilid'] as String?)),
+            title: d['id'] == null ? '${d['temp_nama_santri']}, adik baru' : d['nama_santri'] as String,
+            subtitle: '${isiSetoran(d)}, ${artiNilai(d['nilai_kelancaran'])}',
+            padding: 8,
+            trailing: Tautan('Ubah', () => _ubah(d), rapat: true),
+          ),
+      ]),
+      if (semua.isNotEmpty)
+        AksiBawah(safeArea: false, children: [
+          Btn('Kirim ke HP ustadz', () => _kirim(wa: false), icon: Ikon.send),
+          Btn('Kirim lewat WA', () => _kirim(wa: true), line: true),
+        ]),
+    ];
+  }
+}
+
+/// Name and book of a child who is not on the list yet.
+class _AdikBaruPage extends StatefulWidget {
+  const _AdikBaruPage();
+  @override
+  State<_AdikBaruPage> createState() => _AdikBaruPageState();
+}
+
+class _AdikBaruPageState extends State<_AdikBaruPage> {
+  final _nama = TextEditingController();
+  String _level = 'Iqro Jilid 1';
+  String? _error;
+
+  @override
+  void dispose() {
+    _nama.dispose();
+    super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final namaTpq = (_profile?['nama_tpq'] as String?) ?? 'TPQ Digital';
-    return Scaffold(
-      body: Column(
-        children: [
-          QalunaHeader(
-            title: 'Mentor • ${_mentorNamaCtrl.text}',
-            subtitle: 'Kode Lembaga: ${(_profile?['kode_tpq'] as String?) ?? 'LOKAL'} • QALUNA',
-            institutionBadge: namaTpq,
-            roleLabel: 'Keluar',
-            onSwitchRole: widget.onSwitchRole,
-          ),
-          QalunaOverlapBody(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : switch (_tab) {
-                    0 => _buildS1Beranda(),
-                    1 => _buildS2Simak(),
-                    _ => _buildS3KirimUstadz(),
-                  },
-          ),
+  Widget build(BuildContext context) => Halaman(
+        title: 'Adik baru',
+        actions: [
+          Btn('Mulai simak', () {
+            final n = _nama.text.trim();
+            n.isEmpty
+                ? setState(() => _error = 'Tulis nama adiknya dulu.')
+                : Navigator.pop(context, (nama: n, level: _level));
+          }),
         ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Adik Kelas'),
-          NavigationDestination(icon: Icon(Icons.record_voice_over_outlined), label: 'Simak Draf'),
-          NavigationDestination(icon: Icon(Icons.send_to_mobile), label: 'Kirim Ustadz'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildS1Beranda() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        OutlinedButton.icon(
-          onPressed: _importRoster,
-          icon: const Icon(Icons.download_for_offline_outlined),
-          label: const Text('Impor Daftar Santri dari HP Ustadz (.tpqroster)'),
-        ),
-        const SizedBox(height: 12),
-        if (_santriList.isEmpty)
-          const EmptyStateCard(
-            icon: Icons.group_outlined,
-            title: 'Belum Ada Daftar Adik Kelas',
-            message: 'Impor berkas .tpqroster dari Ustadz atau tambahkan entri santri baru sementara di tab Simak Draf.',
-          )
-        else
-          ..._santriList.map((s) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Card(
-                  child: ListTile(
-                    title: Text(s['nama'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(s['level_bacaan'] as String),
-                    trailing: ElevatedButton(
-                      onPressed: () => setState(() {
-                        _selectedSantriId = s['id'] as int;
-                        _isTempNewSantri = false;
-                        _tab = 1;
-                      }),
-                      child: const Text('Simak'),
-                    ),
-                  ),
-                ),
-              )),
-      ],
-    );
-  }
-
-  Widget _buildS2Simak() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _mentorNamaCtrl,
-            decoration: const InputDecoration(labelText: 'Nama Kakak Pembantu'),
-          ),
-          const SizedBox(height: 10),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Santri Baru Belum Ada di Roster?'),
-            value: _isTempNewSantri,
-            onChanged: (v) => setState(() => _isTempNewSantri = v),
-          ),
-          if (_isTempNewSantri)
-            TextField(
-              controller: _tempNamaCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Santri Baru Sementara'),
-            )
-          else if (_santriList.isNotEmpty)
-            DropdownButtonFormField<int>(
-              isExpanded: true,
-              initialValue: _selectedSantriId,
-              decoration: const InputDecoration(labelText: 'Pilih Adik Kelas'),
-              items: _santriList
-                  .map((s) => DropdownMenuItem(value: s['id'] as int, child: Text(s['nama'] as String)))
-                  .toList(),
-              onChanged: (v) => setState(() => _selectedSantriId = v),
-            ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              title: Text('${KurikulumMateri.labelMetode(_metode)} • $_suratAtauJilid'),
-              subtitle: Text(
-                '${_maxAyat == null ? 'Halaman' : 'Ayat'} $_ayatMulai sampai $_ayatSelesai (ketuk untuk ubah)',
-              ),
-              onTap: _editRange,
-              trailing: TextButton(
-                onPressed: () async {
-                  final picked = await showMateriPickerSheet(context, initialMetode: _metode);
-                  if (picked != null) {
-                    setState(() {
-                      _metode = picked.metodeBacaan;
-                      _nomorSurat = picked.nomorSurat;
-                      _suratAtauJilid = picked.suratAtauJilid;
-                      _ayatMulai = 1;
-                      _ayatSelesai = (_maxAyat ?? 5).clamp(1, 5);
-                    });
-                  }
-                },
-                child: const Text('Pilih'),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: KurikulumMateri.nilaiKelancaran.map((n) {
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: ChoiceChip(
-                    label: Center(child: Text(n)),
-                    selected: _kelancaran == n,
-                    onSelected: (_) => setState(() => _kelancaran = n),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
+          Isian('Nama adik',
+              controller: _nama,
+              error: _error,
+              autofocus: true,
+              capitalization: TextCapitalization.words,
+              help: 'Ustadz memasukkannya ke daftar santri nanti.'),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _saveDraft,
-              icon: const Icon(Icons.save_as),
-              label: const Text('Simpan Sebagai Draf (Menunggu Ustadz)'),
-            ),
-          ),
+          const Tx('Sampai jilid berapa?', weight: w6),
+          const SizedBox(height: 8),
+          PilihJilid(value: _level, onChanged: (v) => setState(() => _level = v)),
         ],
-      ),
-    );
-  }
-
-  Widget _buildS3KirimUstadz() {
-    final totalDrafts = _draftList.length + _unsyncedTempDrafts.length;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          color: TPQTokens.surfaceSoftBlue,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              'Ada $totalDrafts catatan draf siap dikirim ke HP Ustadz Utama (.tpqdraft tervalidasi SHA-256).',
-              style: const TextStyle(fontWeight: FontWeight.w700, color: TPQTokens.brandInfoBlue),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        ElevatedButton.icon(
-          onPressed: totalDrafts == 0 ? null : _exportDraftPackage,
-          icon: const Icon(Icons.share),
-          label: const Text('Kirim Berkas .tpqdraft ke HP Ustadz'),
-        ),
-        const SizedBox(height: 16),
-        ..._draftList.map((d) => Card(
-              child: ListTile(
-                title: Text('${d['nama_santri']} • ${d['surat_atau_jilid']}'),
-                subtitle: Text('${d['ayat_atau_halaman']} • ${d['nilai_kelancaran']}'),
-                trailing: const StatusBadge(text: 'DRAFT'),
-              ),
-            )),
-        ..._unsyncedTempDrafts.map((d) => Card(
-              child: ListTile(
-                title: Text('${d['temp_nama_santri']} (Baru) • ${d['surat_atau_jilid']}'),
-                subtitle: Text('${d['ayat_atau_halaman']} • ${d['nilai_kelancaran']}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, color: TPQTokens.brandCoralText),
-                  tooltip: 'Hapus draf ini',
-                  onPressed: () async {
-                    setState(() => _unsyncedTempDrafts.remove(d));
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setString(_tempDraftsKey, jsonEncode(_unsyncedTempDrafts));
-                  },
-                ),
-              ),
-            )),
-      ],
-    );
-  }
+      );
 }

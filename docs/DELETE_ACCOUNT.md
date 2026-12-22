@@ -4,7 +4,7 @@ Halaman ini menjelaskan cara meminta penghapusan akun dan data untuk aplikasi **
 
 ## Cara meminta penghapusan akun
 
-Dari aplikasi: ketuk ikon **Akun & Privasi** di bagian atas layar, lalu pilih **Hapus Akun & Data Cloud**. Atau langsung lewat email:
+Dari aplikasi: buka **Akun dan privasi** (tekan foto atau inisial akun di kanan atas; untuk Kepala ada di tab **Lainnya**), lalu pilih **Hapus akun dan data**. Atau langsung lewat email:
 
 1. Kirim email ke **rlfiann26@gmail.com** dengan subjek **"Hapus Akun QALUNA"**.
 2. Kirim email itu **dari alamat email yang terdaftar** di akun QALUNA Anda (email login atau akun Google yang dipakai untuk masuk).

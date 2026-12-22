@@ -369,15 +369,21 @@ class TpqRepository {
     return token;
   }
 
-  /// Imports CSV (`nama,nama_wali,no_wa_wali,level_bacaan,status_infaq`) with
-  /// duplicate detection and WA `628...` normalization (FR-15).
-  Future<({int imported, int skippedDuplicates})> importCsvSantri(String csvText) async {
-    final lines = csvText
-        .split(RegExp(r'\r?\n'))
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-    if (lines.isEmpty) return (imported: 0, skippedDuplicates: 0);
+  /// Imports the rows of a student list (Excel or CSV) with duplicate detection
+  /// and WA `628...` normalization (FR-15).
+  ///
+  /// Columns follow the headings when there are any; otherwise the order is
+  /// nama, nama wali, nomor WA, jilid, status infaq.
+  Future<({int imported, int skippedDuplicates})> importSantri(List<List<String>> rows) async {
+    final kepala = rows.take(10).toList().indexWhere(
+        (r) => r.any((k) => RegExp(r'^nama([ _]?(santri|anak|lengkap|siswa))?$', caseSensitive: false).hasMatch(k)));
+    int cari(String pola, int bawaan) =>
+        kepala < 0 ? bawaan : rows[kepala].indexWhere((k) => RegExp(pola, caseSensitive: false).hasMatch(k));
+    final iNama = cari(r'^nama([ _]?(santri|anak|lengkap|siswa))?$', 0);
+    final iWali = cari(r'^(nama[ _]?)?(wali|orang ?tua|ortu|ayah|ibu)\b(?!.*(wa|hp|telp|nomor))', 1);
+    final iWa = cari(r'\b(wa|whatsapp|hp|telp|telepon|handphone)\b|no_wa', 2);
+    final iLevel = cari('jilid|level|bacaan', 3);
+    final iStatus = cari('infaq|status', 4);
 
     final existing = await listSantri(activeOnly: false);
     final existingKeys = existing
@@ -387,19 +393,23 @@ class TpqRepository {
     var imported = 0;
     var skipped = 0;
 
-    for (var i = 0; i < lines.length; i++) {
-      final parts = lines[i].split(',').map((e) => e.trim()).toList();
-      if (i == 0 && parts.first.toLowerCase() == 'nama') continue;
-      if (parts.length < 2 || parts[0].isEmpty) continue;
+    for (final r in rows.skip(kepala + 1)) {
+      String isi(int i) => i >= 0 && i < r.length ? r[i].trim() : '';
+      final nama = isi(iNama);
+      if (nama.isEmpty) continue;
 
-      final nama = parts[0];
-      final namaWali = parts[1].isEmpty ? 'Wali $nama' : parts[1];
-      final noWa = parts.length > 2 ? WaService.normalizeWaNumber(parts[2]) : null;
-      final level = parts.length > 3 && parts[3].isNotEmpty ? parts[3] : 'Iqro Jilid 1';
-      final rawStatus = parts.length > 4 ? parts[4].toUpperCase() : 'REGULER';
-      final statusInfaq = ['REGULER', 'SUBSIDI', 'BEBAS_INFAQ'].contains(rawStatus)
-          ? rawStatus
-          : 'REGULER';
+      final namaWali = isi(iWali).isEmpty ? 'Wali $nama' : isi(iWali);
+      final noWa = WaService.normalizeWaNumber(isi(iWa));
+      final level = switch (RegExp(r'^(?:jilid\s*)?([1-6])$', caseSensitive: false).firstMatch(isi(iLevel))?[1]) {
+        final n? => 'Iqro Jilid $n',
+        _ => isi(iLevel).isEmpty ? 'Iqro Jilid 1' : isi(iLevel),
+      };
+      final rawStatus = isi(iStatus).toUpperCase();
+      final statusInfaq = switch (rawStatus) {
+        'SUBSIDI' => 'SUBSIDI',
+        'BEBAS' || 'BEBAS INFAQ' || 'BEBAS_INFAQ' || 'GRATIS' => 'BEBAS_INFAQ',
+        _ => 'REGULER',
+      };
 
       final key = '${nama.toLowerCase()}|${noWa ?? ''}';
       if (existingKeys.contains(key)) {
@@ -813,6 +823,29 @@ class TpqRepository {
     return {for (final r in rows) r['santri_id'] as int: r['status'] as String};
   }
 
+  /// Status per date (yyyy-MM-dd) for one santri, both ends included.
+  Future<Map<String, String>> getPresensiSantri(int santriId, String dariYmd, String sampaiYmd) async {
+    final rows = await db.query(
+      'presensi_santri',
+      where: 'santri_id = ? AND tanggal BETWEEN ? AND ?',
+      whereArgs: [santriId, dariYmd, sampaiYmd],
+    );
+    return {for (final r in rows) r['tanggal'] as String: r['status'] as String};
+  }
+
+  /// The newest verified setoran of every santri that has one.
+  Future<Map<int, Map<String, Object?>>> latestSetoranBySantri() async {
+    final rows = await db.rawQuery('''
+      SELECT sh.* FROM setoran_hafalan sh
+      WHERE sh.id = (
+        SELECT x.id FROM setoran_hafalan x
+        WHERE x.santri_id = sh.santri_id AND x.status_verifikasi = 'VERIFIED'
+        ORDER BY x.tanggal_waktu DESC, x.id DESC LIMIT 1
+      )
+    ''');
+    return {for (final r in rows) r['santri_id'] as int: r};
+  }
+
   Future<void> saveBatchPresensi(
     String tanggalYmd,
     Map<int, String> statusBySantriId,
@@ -977,6 +1010,10 @@ class TpqRepository {
     int tagihanId, {
     String metodeBayar = 'QRIS_UNIK',
     String? catatan,
+
+    /// What really came in for this bill, when it differs from its own total
+    /// (siblings paid together share one unique code).
+    int? nominalDiterima,
   }) async {
     await db.transaction((txn) async {
       final rows = await txn.rawQuery('''
@@ -1006,7 +1043,7 @@ class TpqRepository {
         'tanggal': todayYmd(now),
         'jenis': 'MASUK',
         'kategori': 'Infaq Bulanan',
-        'nominal': t['nominal_qris_unik'] as int,
+        'nominal': nominalDiterima ?? t['nominal_qris_unik'] as int,
         'keterangan': 'Infaq ${t['periode_bulan']} - ${t['nama_santri']} ($metodeBayar)',
         'tagihan_infaq_id': tagihanId,
         'created_at': now.toIso8601String(),

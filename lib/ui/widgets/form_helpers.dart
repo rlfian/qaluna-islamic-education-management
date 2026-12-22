@@ -1,20 +1,45 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
 import '../../services/wa_service.dart';
 
 /// Explains why an action did not run. A dialog is used because a SnackBar is
 /// hidden behind open bottom sheets and dialogs.
-Future<void> showActionMessage(BuildContext context, String message, {String title = 'Periksa Kembali'}) {
+Future<void> showActionMessage(BuildContext context, String message, {String title = 'Periksa lagi'}) {
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Mengerti')),
       ],
     ),
   );
 }
+
+/// Yes or no before something that cannot be taken back.
+Future<bool> tanyakan(BuildContext context, String title, String message, String ya) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ya),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// Ignores extra taps while an action is still running.
 class TapGuard {
@@ -36,68 +61,6 @@ String? waNumberProblem(String raw) => raw.trim().isEmpty || WaService.normalize
     ? null
     : 'Nomor WhatsApp tidak valid. Contoh: 081234567890.';
 
-/// Message for an invalid ayat / page range, or null when valid.
-String? rangeProblem(int mulai, int selesai, int? max) {
-  if (mulai >= 1 && selesai >= mulai && (max == null || selesai <= max)) return null;
-  return max == null
-      ? 'Isi mulai dari 1. Selesai tidak boleh kurang dari Mulai.'
-      : 'Isi antara 1 dan $max. Selesai tidak boleh kurang dari Mulai.';
-}
-
-/// Edits the ayat / page range. [max] is the number of ayat in the surah.
-Future<({int mulai, int selesai})?> showRangeDialog(
-  BuildContext context, {
-  required int mulai,
-  required int selesai,
-  int? max,
-}) {
-  final mulaiCtrl = TextEditingController(text: '$mulai');
-  final selesaiCtrl = TextEditingController(text: '$selesai');
-  String? error;
-  return showDialog<({int mulai, int selesai})>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setD) => AlertDialog(
-        title: Text(max == null ? 'Ubah Halaman' : 'Ubah Ayat (1-$max)'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: mulaiCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Mulai'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: selesaiCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: 'Selesai', errorText: error, errorMaxLines: 3),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
-            onPressed: () {
-              final m = int.tryParse(mulaiCtrl.text.trim()) ?? 0;
-              final s = int.tryParse(selesaiCtrl.text.trim()) ?? 0;
-              final problem = rangeProblem(m, s, max);
-              if (problem != null) {
-                setD(() => error = problem);
-                return;
-              }
-              Navigator.pop(ctx, (mulai: m, selesai: s));
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 /// Asks the Kepala to create the PIN for this phone. Returns null on cancel.
 Future<String?> showCreatePinDialog(BuildContext context, {required String namaTpq}) {
   final pinCtrl = TextEditingController();
@@ -109,7 +72,7 @@ Future<String?> showCreatePinDialog(BuildContext context, {required String namaT
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setD) => AlertDialog(
-        title: const Text('Buat PIN Kepala'),
+        title: const Text('Buat PIN kepala'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -121,7 +84,7 @@ Future<String?> showCreatePinDialog(BuildContext context, {required String namaT
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 6,
-                decoration: InputDecoration(labelText: 'PIN Baru (4-6 digit)', errorText: pinError, errorMaxLines: 2),
+                decoration: InputDecoration(labelText: 'PIN baru (4 sampai 6 angka)', errorText: pinError, errorMaxLines: 2),
               ),
               const SizedBox(height: 6),
               TextField(
@@ -136,15 +99,15 @@ Future<String?> showCreatePinDialog(BuildContext context, {required String namaT
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
+          TextButton(
             onPressed: () {
               final pin = pinCtrl.text.trim();
               final valid = RegExp(r'^\d{4,6}$').hasMatch(pin);
               final sama = pin == ulangiCtrl.text.trim();
               if (!valid || !sama) {
                 setD(() {
-                  pinError = valid ? null : 'PIN wajib diisi (4-6 digit angka)';
-                  ulangiError = valid && !sama ? 'PIN tidak sama' : null;
+                  pinError = valid ? null : 'Isi 4 sampai 6 angka.';
+                  ulangiError = valid && !sama ? 'PIN-nya belum sama.' : null;
                 });
                 return;
               }
@@ -156,4 +119,11 @@ Future<String?> showCreatePinDialog(BuildContext context, {required String namaT
       ),
     ),
   );
+}
+
+/// Writes [isi] to a temporary file and opens the phone's share sheet.
+Future<void> bagikanBerkas(String nama, String isi, String teks) async {
+  final file = File(p.join((await getTemporaryDirectory()).path, nama));
+  await file.writeAsString(isi);
+  await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: teks));
 }

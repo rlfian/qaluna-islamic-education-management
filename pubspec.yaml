@@ -1,7 +1,7 @@
 name: qaluna_tpq
 description: "QALUNA Islamic Education Management System — Offline-First TPQ & Tahfidz Management App."
 publish_to: 'none'
-version: 1.0.2+4
+version: 1.0.3+5
 
 environment:
   sdk: ^3.14.0
@@ -29,6 +29,9 @@ dependencies:
   shared_preferences: ^2.3.5
   supabase_flutter: ^2.9.0
   google_sign_in: ^6.2.2
+  # Read .xlsx student lists.
+  archive: ^4.7.1
+  xml: ^7.2.0
 
 dev_dependencies:
   flutter_test:
@@ -38,3 +41,23 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/qaluna_playstore_icon_512.png
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Figtree-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Figtree-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Figtree-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Figtree-ExtraBold.ttf
+          weight: 800
+    # Surah names. Subset of Noto Sans Arabic Bold (OFL).
+    - family: NotoSansArabic
+      fonts:
+        - asset: assets/fonts/NotoSansArabic-Bold.ttf
+          weight: 700

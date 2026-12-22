@@ -47,7 +47,7 @@ Banyak TPQ rumahan masih mencatat setoran di buku tulis, menagih infaq satu per 
 | Orang tua tidak tahu progres anak | Menyediakan laporan WhatsApp, rapor PDF, dan peta hafalan per surat |
 | Ustadz izin mendadak, kelas kosong | Mencatat jadwal, hari libur, dan ustadz pengganti, lalu memberi peringatan kelas kosong |
 
-Aplikasi ini gratis, tanpa iklan, dan **bisa dipakai penuh tanpa internet maupun akun**. Sinkronisasi cloud bersifat opsional.
+Aplikasi ini gratis, tanpa iklan, dan **tetap bisa dipakai tanpa internet** setelah masuk dengan akun Google atau email.
 
 ## Tampilan aplikasi
 
@@ -92,7 +92,7 @@ Aplikasi ini gratis, tanpa iklan, dan **bisa dipakai penuh tanpa internet maupun
 ### Kepala / Admin / Bendahara
 
 - **Ringkasan harian:** santri hadir, setoran hari ini, infaq lunas, dan kelas kosong.
-- **Data santri dan ustadz:** input manual, pilih dari kontak HP, atau impor CSV dengan deteksi data ganda.
+- **Data santri dan ustadz:** input manual, pilih dari kontak HP, atau impor berkas Excel atau CSV dengan deteksi data ganda.
 - **Tagihan infaq:** tagihan bulanan dengan nominal unik, tunggakan, bayar di muka, tarif subsidi, dan bebas infaq. Tagihan kakak-beradik dengan nomor wali yang sama ditandai sebagai satu keluarga.
 - **Pencocokan transfer:** tempel teks mutasi bank, lalu *Smart Paste* mencari tagihan yang nominalnya cocok.
 - **QRIS lembaga:** memakai QRIS statis TPQ, dengan opsi menyisipkan nominal tagihan.
@@ -124,11 +124,11 @@ Aplikasi ini gratis, tanpa iklan, dan **bisa dipakai penuh tanpa internet maupun
 ## Mulai memakai
 
 1. Pasang [QALUNA dari Google Play](https://play.google.com/store/apps/details?id=app.project.kelompok6).
-2. Ketuk **Daftarkan TPQ Baru**, isi profil lembaga, lalu buat PIN Kepala.
+2. Masuk dengan Google atau email, ketuk **Daftarkan TPQ Baru**, isi profil lembaga, lalu buat PIN Kepala.
 3. Tambahkan santri dan ustadz.
 4. Pilih cara memakainya:
    - **Satu HP bersama:** semua peran masuk dari HP yang sama, tanpa internet.
-   - **Beberapa HP:** Kepala masuk dengan Google atau email, lalu membagikan **Kode Lembaga**. Ustadz dan wali bergabung memakai kode itu serta nomor WhatsApp yang sudah didaftarkan Kepala.
+   - **Beberapa HP:** Kepala membagikan **Kode Lembaga**. Ustadz dan wali bergabung memakai kode itu serta nomor WhatsApp yang sudah didaftarkan Kepala.
 
 > [!IMPORTANT]
 > Buat cadangan `.tpqbak` secara berkala dan simpan kata sandinya. Cadangan tidak dapat dibuka tanpa kata sandi tersebut.
@@ -168,7 +168,7 @@ flutter pub get
 flutter run
 ```
 
-Tanpa konfigurasi tambahan, aplikasi berjalan dalam mode offline.
+Tanpa konfigurasi tambahan, aplikasi berjalan dalam mode offline tanpa halaman login.
 
 <details>
 <summary><b>Mengaktifkan cloud (Supabase dan Google Sign-In)</b></summary>

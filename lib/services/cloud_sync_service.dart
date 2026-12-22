@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'tpq_repository.dart';
 
@@ -37,7 +38,10 @@ class CloudActionResult {
   final String? kodeTpq;
   final String? namaTpq;
 
-  const CloudActionResult({required this.ok, this.message, this.kodeTpq, this.namaTpq});
+  /// No TPQ has the code that was entered.
+  final bool kodeSalah;
+
+  const CloudActionResult({required this.ok, this.message, this.kodeTpq, this.namaTpq, this.kodeSalah = false});
 }
 
 /// Optional Supabase + Google Sign-In Multi-Tenant Cloud Service.
@@ -55,6 +59,13 @@ class CloudSyncService {
   static bool _ready = false;
 
   static bool get isConfigured => _ready;
+
+  /// False only for a build made without the Supabase settings.
+  static bool get isCloudBuild => _ready || supabaseUrl.isNotEmpty;
+
+  /// Lets a test point the app at its own Supabase instance.
+  @visibleForTesting
+  static set readyForTesting(bool value) => _ready = value;
 
   static bool get isLoggedIn =>
       isConfigured && (client?.auth.currentUser != null);
@@ -97,6 +108,15 @@ class CloudSyncService {
       accessToken: googleAuth.accessToken,
     );
     return res.user;
+  }
+
+  /// Name from the Google profile, or the first part of the email address.
+  static String? get accountName {
+    final user = client?.auth.currentUser;
+    if (user == null) return null;
+    final name = (user.userMetadata?['full_name'] ?? user.userMetadata?['name']) as String?;
+    if (name != null && name.trim().isNotEmpty) return name.trim();
+    return user.email?.split('@').first;
   }
 
   static Future<void> signOut() async {
@@ -175,7 +195,11 @@ class CloudSyncService {
       'p_no_wa': noWa.trim(),
     }) as Map<String, dynamic>;
     if (res['ok'] != true) {
-      return CloudActionResult(ok: false, message: _friendlyError(res['error'] as String?));
+      return CloudActionResult(
+        ok: false,
+        message: _friendlyError(res['error'] as String?),
+        kodeSalah: res['error'] == 'KODE_TIDAK_DITEMUKAN',
+      );
     }
     return CloudActionResult(
       ok: true,
@@ -309,11 +333,12 @@ class CloudSyncService {
   }
 
   static void syncLocalToCloudInBackground(TpqRepository repo) {
-    if (!isLoggedIn || _pushQueued) return;
+    if (!isLoggedIn || !otomatis || _pushQueued) return;
     _pushQueued = true;
     unawaited(_serialized(() async {
       _pushQueued = false;
       await _pushLocalToCloud(repo);
+      await _catatSinkron();
     }).catchError((Object e) {
       debugPrint('CloudSync background error: $e');
     }));
@@ -321,7 +346,46 @@ class CloudSyncService {
 
   /// Pushes local changes to Supabase according to this account's role in the local TPQ.
   static Future<void> syncLocalToCloud(TpqRepository repo) =>
-      _serialized(() => _pushLocalToCloud(repo));
+      _serialized(() async {
+        await _pushLocalToCloud(repo);
+        await _catatSinkron();
+      });
+
+  static const _otomatisKey = 'qaluna_sinkron_otomatis';
+  static const _terakhirKey = 'qaluna_sinkron_terakhir';
+
+  /// Whether changes are sent to the other phones without being asked.
+  static bool get otomatis => _otomatis;
+  static bool _otomatis = true;
+
+  static Future<void> muatPengaturan() async =>
+      _otomatis = (await SharedPreferences.getInstance()).getBool(_otomatisKey) ?? true;
+
+  static Future<void> aturOtomatis(bool value) async {
+    _otomatis = value;
+    await (await SharedPreferences.getInstance()).setBool(_otomatisKey, value);
+  }
+
+  static Future<void> _catatSinkron() async => (await SharedPreferences.getInstance())
+      .setString(_terakhirKey, DateTime.now().toIso8601String());
+
+  /// How many setoran wait on this phone because there is no internet, or null
+  /// when the phone is online or not linked to the cloud. Replaceable in tests.
+  static Future<int?> Function(TpqRepository repo) menungguInternet = _menungguInternet;
+
+  static Future<int?> _menungguInternet(TpqRepository repo) async {
+    if (!isLoggedIn) return null;
+    try {
+      final r = await InternetAddress.lookup(Uri.parse(supabaseUrl).host).timeout(const Duration(seconds: 3));
+      if (r.isNotEmpty) return null;
+    } catch (_) {}
+    final sejak = (await SharedPreferences.getInstance()).getString(_terakhirKey) ?? '';
+    final r = await repo.db.rawQuery(
+      "SELECT COUNT(*) AS n FROM setoran_hafalan WHERE status_verifikasi = 'VERIFIED' AND tanggal_waktu > ?",
+      [sejak],
+    );
+    return r.first['n'] as int;
+  }
 
   /// Downloads cloud data for this account's TPQ into local SQLite.
   /// Returns the number of new setoran rows pulled.
