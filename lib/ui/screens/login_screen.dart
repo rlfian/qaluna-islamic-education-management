@@ -192,7 +192,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
     });
     try {
-      if (!CloudSyncService.isConfigured || CloudSyncService.googleWebClientId.isEmpty) {
+      if (!CloudSyncService.isConfigured || !CloudSyncService.isGoogleSignInAvailable) {
         _showError(_profile == null
             ? 'Belum siap. Tutup aplikasi, lalu buka lagi.'
             : 'Masuk dengan Google belum aktif di versi ini. Pilih peranmu di atas.');

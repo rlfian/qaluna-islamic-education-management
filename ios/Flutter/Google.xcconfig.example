@@ -1,0 +1,2 @@
+// Copy to ios/Flutter/Google.xcconfig. Use the reversed iOS client ID from Google Cloud.
+GOOGLE_IOS_REVERSED_CLIENT_ID=com.googleusercontent.apps.YOUR_GOOGLE_IOS_CLIENT_ID

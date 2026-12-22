@@ -67,12 +67,11 @@ Future<void> _showDeleteAccountDialog(BuildContext context, String? email) {
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Hapus akun dan data'),
-      content: const SingleChildScrollView(
+      content: SingleChildScrollView(
         child: Text(
           'Kirim permintaan dari email yang terdaftar di akun QALUNA Anda. Akun login dan data cloud Anda '
           'dihapus paling lambat 30 hari setelah kami konfirmasi.\n\n'
-          'Data yang tersimpan di HP ini dapat dihapus lewat Setelan Android > Aplikasi > QALUNA > '
-          'Penyimpanan > Hapus data.',
+          '${Theme.of(ctx).platform == TargetPlatform.iOS ? 'Data yang tersimpan di HP ini terhapus saat aplikasi QALUNA dihapus dari iPhone.' : 'Data yang tersimpan di HP ini dapat dihapus lewat Setelan Android > Aplikasi > QALUNA > Penyimpanan > Hapus data.'}',
         ),
       ),
       actions: [
