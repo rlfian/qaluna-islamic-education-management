@@ -908,6 +908,8 @@ class CloudSyncService {
         });
       }
     }
+    // Also repairs phones that were filled by an older version.
+    if (isKepala) await repo.sambungkanKasInfaq(hapusSisa: profile == null);
 
     return pulled;
   }
