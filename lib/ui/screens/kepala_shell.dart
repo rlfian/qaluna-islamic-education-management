@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../data/surah_lookup.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/keluarga_infaq.dart';
@@ -418,7 +419,7 @@ class _KepalaShellState extends State<KepalaShell> {
     final lewat = _hariLewat(s);
     final telat = lewat != null && lewat >= 8;
     final setoran = _setoranTerakhir[s['id']];
-    final ayat = Jilid.fromLevel(s['level_bacaan'] as String?).key == 'quran';
+    final ayat = setoran != null && KurikulumMateri.perAyat(setoran);
     final kanan = telat
         ? '$lewat hari lalu'
         : setoran?['ayat_selesai'] == null
