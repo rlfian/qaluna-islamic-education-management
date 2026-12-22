@@ -16,8 +16,8 @@
 
   Fitur Utama:
   • Satu aplikasi untuk Kepala TPQ, ustadz, wali santri, dan santri senior. Setiap peran hanya melihat yang diperlukan.
-  • Catat setoran Iqro dan hafalan per ayat, rekam suara santri, lalu kabari wali lewat WhatsApp.
-  • Wali bisa memantau jilid, hafalan Juz 30, dan rapor anaknya, serta menyimpan rapor dalam bentuk PDF.
+  • Catat setoran Iqro, bacaan Al-Qur'an 30 juz per halaman atau per ayat, dan hafalan semua surat. Rekam suara santri, lalu kabari wali lewat WhatsApp.
+  • Wali bisa memantau jilid, bacaan Al-Qur'an, hafalan surat, dan rapor anaknya, serta menyimpan rapor dalam bentuk PDF.
   • Buat tagihan infaq bulanan dengan kode unik, tampilkan QRIS milik TPQ, catat pembayaran, dan kelola buku kas.
   • Masukkan daftar santri langsung dari berkas Excel atau CSV.
   • Tetap bisa dipakai tanpa internet setelah masuk. Data disamakan dengan HP lain saat tersambung, dan bisa dicadangkan dengan kata sandi.
@@ -69,6 +69,7 @@ No verification code, payment or special device is needed.
 <id>
 - Tampilan baru di semua halaman, dengan tema terang dan gelap
 - Masuk dengan akun Google atau email, lalu gabung memakai kode TPQ
+- Al-Qur'an lengkap 30 juz: catat bacaan per halaman (1-604) atau per surat dan ayat
 - Masukkan daftar santri dari berkas Excel
 - Tagihan kakak dan adik digabung dalam satu keluarga
 - Perbaikan rapor anak dan sinkronisasi data

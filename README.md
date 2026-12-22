@@ -104,6 +104,7 @@ Aplikasi ini gratis, tanpa iklan, dan **tetap bisa dipakai tanpa internet** sete
 
 - **Catat setoran cepat** dengan lanjutan ayat terisi otomatis, tombol `+5 Ayat`, `+10 Ayat`, `+1 Hal`, serta nilai kelancaran dan tajwid.
 - **Banyak materi:** Iqro, Ummi, Tilawati, Qiraati, Yanbu'a, tadarus, tahfidz, murajaah, doa harian, hadits, dan praktik ibadah.
+- **Al-Qur'an 30 juz:** bacaan dicatat per halaman mushaf (604 halaman) atau per surat dan ayat; batas halaman dan juz dari [Tanzil](https://tanzil.net).
 - **Rekam audio tasmi'** dan kirim laporan ke WhatsApp wali.
 - **Absen satu kelas** dengan status hadir, izin, sakit, dan alfa.
 - **Jadwal murajaah** dengan jeda 3, 7, 14, dan 30 hari.

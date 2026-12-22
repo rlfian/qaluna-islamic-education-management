@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qaluna_tpq/theme/qaluna_theme.dart';
+import 'package:qaluna_tpq/ui/screens/simak/simak_page.dart';
 import 'package:qaluna_tpq/data/database_helper.dart';
 import 'package:qaluna_tpq/main.dart';
 import 'package:qaluna_tpq/services/auth_service.dart';
@@ -74,6 +76,25 @@ void main() {
             levelBacaan: 'Juz 30',
           );
         }
+        // One santri reads the whole mushaf by page.
+        final bacaQuran = await repo.saveSantri(
+          nama: 'Abdullah Hasan Al-Banna Ramadhan',
+          namaWali: 'Bapak Hendra Kusuma Wijaya',
+          noWaWali: '081298765432',
+          levelBacaan: "Al-Qur'an",
+        );
+        await repo.recordSetoran(
+          santriId: bacaQuran,
+          ustadzId: uId,
+          metodeBacaan: 'TADARUS_ALQURAN',
+          suratAtauJilid: "Al-Qur'an",
+          ayatMulai: 440,
+          ayatSelesai: 441,
+          ayatAtauHalaman: 'hal. 440-441, juz 22',
+          nilaiKelancaran: 'LANCAR',
+          nilaiTajwid: 'A',
+          pencatatNama: 'Ustadzah Siti Nur Aisyah',
+        );
         await repo.generateTagihanBulanan(TpqRepository.currentMonthYm());
         for (final status in ['VERIFIED', 'DRAFT']) {
           await repo.recordSetoran(
@@ -123,6 +144,11 @@ void main() {
         Future<void> tap(String label) async {
           where = '$where > $label';
           final f = find.text(label);
+          if (f.evaluate().isEmpty) {
+            // Further down a list that builds its rows while scrolling.
+            await tester.drag(find.byType(Scrollable).last, const Offset(0, -400), warnIfMissed: false);
+            await settle();
+          }
           if (f.evaluate().isEmpty) {
             problems.add('$where: tidak ditemukan');
             return;
@@ -193,6 +219,25 @@ void main() {
         for (final x in ['Hafalan', 'Rapor', 'Infaq']) {
           await tab(x);
         }
+        where = 'wali mushaf';
+        await open(LoginSession(role: QalunaRole.wali, waliSantriId: bacaQuran));
+        for (final x in ['Hafalan', 'Rapor']) {
+          await tab(x);
+        }
+        where = 'simak mushaf';
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(MaterialApp(
+          theme: buildQalunaTheme(),
+          home: const SimakPage(
+            nama: 'Muhammad Zaki Abdurrahman Al-Ghifari Ramadhan',
+            terakhir: 'Terakhir halaman 603, lancar',
+            bacaan: Bacaan.mushaf(603, 604),
+          ),
+        ));
+        await settle();
+        await page('Al-Kafirun');
+        await tap('Al-Kafirun');
+        await tap('Per surat');
         where = 'senior';
         await open(const LoginSession(role: QalunaRole.mentor, mentorNama: 'Kakak Ali'));
         await page('Ada adik baru');

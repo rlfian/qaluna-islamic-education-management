@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../data/mushaf.dart';
 import '../../data/surah_arab.dart';
 import '../../data/surah_lookup.dart';
 import '../../services/keluarga_infaq.dart';
@@ -38,7 +39,9 @@ class _WaliShellState extends State<WaliShell> {
   bool _loading = true;
   /// The child this parent proved to know; null until then.
   late int? _idAnak = widget.verifiedSantriId;
-  bool _semuaSurat = false;
+  /// Null until the parent chooses: then all surah show once one outside Juz 30 was recited.
+  bool? _pilihSemua;
+  bool get _semuaSurat => _pilihSemua ?? _progresList.any((x) => (x['nomor_surat'] as int) < 78);
   Map<String, Object?>? _profile;
   List<Map<String, Object?>> _santriList = [];
   Map<String, Object?>? _anak;
@@ -366,17 +369,18 @@ class _WaliShellState extends State<WaliShell> {
   Widget _halaman(Map<String, Object?> latest) {
     final Warna(:ink, :sub, :paper) = context.w;
     final metode = latest['metode_bacaan'] as String;
-    final ayat = KurikulumMateri.isQuranAyatBased(metode);
+    final ayat = KurikulumMateri.perAyat(latest);
+    final mushaf = KurikulumMateri.perHalamanMushaf(latest);
     final lepas = KurikulumMateri.isMateriLepas(metode);
     final selesai = latest['ayat_selesai'] as int?;
     final ulang = latest['nilai_kelancaran'] == 'ULANG';
-    final max = ayat ? SurahLookup.byNomor(latest['nomor_surat'] as int? ?? 0)?.jumlahAyat : null;
+    final max = mushaf ? Mushaf.jumlahHalaman : ayat ? SurahLookup.byNomor(latest['nomor_surat'] as int? ?? 0)?.jumlahAyat : null;
     final besok = selesai == null || lepas
         ? ''
         : ulang
             ? 'besok diulang'
             : max != null && selesai >= max
-                ? 'surat selesai'
+                ? (mushaf ? 'khatam 30 juz' : 'surat selesai')
                 : 'besok ${selesai + 1}';
     return Container(
       width: 142,
@@ -386,7 +390,7 @@ class _WaliShellState extends State<WaliShell> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Tx(lepas ? 'Materi' : ayat ? '${latest['surat_atau_jilid']}, ayat' : 'Halaman',
+          Tx(lepas ? 'Materi' : ayat ? '${latest['surat_atau_jilid']}, ayat' : mushaf && selesai != null ? 'Juz ${Mushaf.juzHalaman(selesai)}, halaman' : 'Halaman',
               size: 14, color: sub, align: TextAlign.center),
           SizedBox(
             height: 84,
@@ -522,7 +526,7 @@ class _WaliShellState extends State<WaliShell> {
         const SizedBox(height: 12),
         Center(
           child: Tautan(_semuaSurat ? 'Tampilkan Juz 30 saja' : 'Tampilkan semua 114 surat',
-              () => setState(() => _semuaSurat = !_semuaSurat)),
+              () => setState(() => _pilihSemua = !_semuaSurat)),
         ),
       ]),
     ];
@@ -658,6 +662,7 @@ class _WaliShellState extends State<WaliShell> {
     final lancar = _setoranList.where((x) => x['nilai_kelancaran'] == 'LANCAR').length;
     final doa = {for (final x in _setoranList) if (x['metode_bacaan'] == 'DOA_HARIAN') x['surat_atau_jilid']}.length;
     final lulus = _progresList.where((x) => x['status_hafalan'] == 'LULUS_TASMI').length;
+    final mushaf = _setoranList.where((x) => KurikulumMateri.perHalamanMushaf(x) && x['ayat_selesai'] != null).firstOrNull;
     final (sejak, sebelumnya) = _perjalanan(jilid);
     return [
       BilahJudul('Rapor $_panggilan', actions: [
@@ -691,6 +696,7 @@ class _WaliShellState extends State<WaliShell> {
         _baris('Hadir', hari.isEmpty ? '-' : '$hadir dari ${hari.length} hari'),
         _baris('Kelancaran', _setoranList.isEmpty ? '-' : 'Lancar $lancar kali'),
         _baris('Tajwid', _setoranList.isEmpty ? '-' : s['nilai_tajwid_terakhir'] as String),
+        if (mushaf != null) _baris("Al-Qur'an", 'Halaman ${mushaf['ayat_selesai']} dari ${Mushaf.jumlahHalaman}'),
         if (lulus > 0) _baris('Surat hafal', '$lulus surat'),
         _baris('Doa harian', '$doa dari ${KurikulumMateri.daftarDoaHarian.length}'),
         const SizedBox(height: 20),

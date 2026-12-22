@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/mushaf.dart';
 import '../../data/surah_lookup.dart';
 import '../../theme/tpq_tokens.dart';
 import '../../theme/warna.dart';
@@ -31,6 +32,7 @@ class Jilid {
     Jilid._('j6', '6', 'Jilid 6', Color(0xFF80461F)),
   ];
   static const quran = Jilid._('quran', "Qur'an", "Al-Qur'an", TPQTokens.brandEmeraldDeep);
+  static final juz30 = Jilid.fromLevel('Juz 30');
   static const lain = Jilid._('lain', 'Lain', 'Lainnya', Color(0xFF4F5E57));
 
   static const List<Jilid> all = [...iqro, quran, lain];
@@ -43,6 +45,14 @@ class Jilid {
     if (text.contains('qur') || text.contains('tahfi') || text.contains('tadarus')) return quran;
     final n = int.tryParse(RegExp(r'\d+').firstMatch(text)?.group(0) ?? '');
     return n != null && n >= 1 && n <= iqro.length ? iqro[n - 1] : lain;
+  }
+
+  /// The book one setoran was read from.
+  factory Jilid.dariSetoran(Map<String, Object?> r) {
+    final mulai = r['ayat_mulai'] as int? ?? 1;
+    if (KurikulumMateri.perHalamanMushaf(r)) return Jilid.fromLevel('Juz ${Mushaf.juzHalaman(mulai)}');
+    if (!KurikulumMateri.perAyat(r)) return Jilid.fromLevel(r['surat_atau_jilid'] as String?);
+    return Jilid.fromLevel('Juz ${Mushaf.juzAyat(r['nomor_surat'] as int? ?? 114, mulai)}');
   }
 
   Color get accent => key == 'quran' ? TPQTokens.brandGoldFab : onColor;
@@ -76,7 +86,11 @@ String lanjutan(Map<String, Object?>? setoran) {
   final selesai = setoran['ayat_selesai'] as int?;
   if (selesai == null || KurikulumMateri.isMateriLepas(metode)) return 'Terakhir $materi';
   final ulang = setoran['nilai_kelancaran'] == 'ULANG';
-  if (!KurikulumMateri.isQuranAyatBased(metode)) {
+  if (KurikulumMateri.perHalamanMushaf(setoran)) {
+    if (ulang) return 'Ulangi ${_halamanJuz(setoran['ayat_mulai'] as int? ?? selesai)}';
+    return selesai >= Mushaf.jumlahHalaman ? 'Khatam 30 juz' : 'Lanjut ${_halamanJuz(selesai + 1)}';
+  }
+  if (!KurikulumMateri.perAyat(setoran)) {
     return ulang ? 'Ulangi halaman $selesai' : 'Lanjut halaman ${selesai + 1}';
   }
   if (ulang) return 'Ulangi $materi ayat ${setoran['ayat_mulai'] ?? 1}';
@@ -84,11 +98,14 @@ String lanjutan(Map<String, Object?>? setoran) {
   return jumlah != null && selesai >= jumlah ? '$materi sudah selesai' : 'Lanjut $materi ayat ${selesai + 1}';
 }
 
+String _halamanJuz(int halaman) => 'halaman $halaman, juz ${Mushaf.juzHalaman(halaman)}';
+
 /// "Jilid 2, halaman 19": the book and where it continues.
 String jilidDanLanjutan(Object? level, Map<String, Object?>? setoran) {
   final j = Jilid.fromLevel(level as String?);
   if (setoran == null) return levelRapi(level);
   final l = lanjutan(setoran).replaceFirst('Lanjut ', '');
+  if (KurikulumMateri.perHalamanMushaf(setoran)) return "Al-Qur'an, ${l.startsWith('Ulangi') ? l.toLowerCase() : l}";
   return '${j.key == 'lain' ? levelRapi(level) : j.label}, ${l.startsWith('Ulangi') ? l.toLowerCase() : l}';
 }
 
@@ -99,7 +116,8 @@ String isiSetoran(Map<String, Object?> r) {
   final a = r['ayat_mulai'] as int?, b = r['ayat_selesai'] as int?;
   if (b == null || KurikulumMateri.isMateriLepas(metode)) return materi;
   final rentang = a == null || a == b ? '$b' : '$a sampai $b';
-  return KurikulumMateri.isQuranAyatBased(metode) ? '$materi ayat $rentang' : 'Halaman $rentang';
+  if (KurikulumMateri.perHalamanMushaf(r)) return "Al-Qur'an halaman $rentang";
+  return KurikulumMateri.perAyat(r) ? '$materi ayat $rentang' : 'Halaman $rentang';
 }
 
 class BookCover extends StatelessWidget {
@@ -191,7 +209,7 @@ class SantriShelf extends StatelessWidget {
     }
     // The last book says "30" unless santri there read other juz.
     final juz = {for (final j in santri) if (j.key == 'quran') j.mark};
-    final terakhir = juz.isEmpty ? Jilid.fromLevel('Juz 30') : (juz.length == 1 ? santri.firstWhere((j) => j.key == 'quran') : Jilid.quran);
+    final terakhir = juz.isEmpty ? Jilid.juz30 : (juz.length == 1 ? santri.firstWhere((j) => j.key == 'quran') : Jilid.quran);
     final books = [
       for (final j in Jilid.all)
         if (j.key != 'lain' || count.containsKey('lain')) j.key == 'quran' ? terakhir : j,
@@ -468,7 +486,8 @@ String posisi(Map<String, Object?>? setoran, {String awalan = ''}) {
   final selesai = setoran?['ayat_selesai'] as int?;
   if (setoran == null || selesai == null) return '';
   if (KurikulumMateri.isMateriLepas(setoran['metode_bacaan'] as String? ?? '')) return '$awalan${setoran['surat_atau_jilid']}';
-  return KurikulumMateri.isQuranAyatBased(setoran['metode_bacaan'] as String? ?? '')
+  if (KurikulumMateri.perHalamanMushaf(setoran)) return '$awalan${_halamanJuz(selesai)}';
+  return KurikulumMateri.perAyat(setoran)
       ? '$awalan${setoran['surat_atau_jilid']} ayat $selesai'
       : '${awalan}halaman $selesai';
 }
@@ -523,6 +542,8 @@ class PilihJilid extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = context.w;
     final kini = Jilid.fromLevel(value);
+    // Juz 30 is memorised from An-Nas; the other book is read from page 1.
+    bool dipilih(Jilid j) => j.key == kini.key && (j.key != 'quran' || (j.mark == '30') == (kini.mark == '30'));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -531,22 +552,22 @@ class PilihJilid extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final j in Jilid.all.where((j) => j.key != 'lain'))
+              for (final j in [...Jilid.iqro, Jilid.juz30, Jilid.quran])
                 Semantics(
                   button: true,
-                  selected: j.key == kini.key,
+                  selected: dipilih(j),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => onChanged(j.key == 'quran' ? 'Juz 30' : '$buku ${j.label}'),
+                    onTap: () => onChanged(j.key == 'quran' ? j.label : '$buku ${j.label}'),
                     child: Container(
                       width: ((box.maxWidth - 24) / 4).floorToDouble(),
                       height: 64,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: j.key == kini.key ? w.ink : w.ctl, width: j.key == kini.key ? 2 : 1),
+                        border: Border.all(color: dipilih(j) ? w.ink : w.ctl, width: dipilih(j) ? 2 : 1),
                       ),
-                      child: BookCover(j.key == 'quran' ? Jilid.fromLevel('Juz 30') : j),
+                      child: BookCover(j),
                     ),
                   ),
                 ),
@@ -555,6 +576,10 @@ class PilihJilid extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Tx('Dipilih: ${levelRapi(value)}', weight: w6),
+        if (kini.key == 'quran')
+          Tx.sub(kini.mark == '30'
+              ? 'Hafalan surat pendek, mulai dari An-Nas.'
+              : "Membaca Al-Qur'an 30 juz. Halamannya diatur saat menyimak."),
       ],
     );
   }

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../data/surah_lookup.dart';
 import '../../services/backup_sync_service.dart';
 import '../../services/tpq_repository.dart';
 import '../widgets/qaluna_widgets.dart';
@@ -107,6 +106,7 @@ class _MentorShellState extends State<MentorShell> {
             bacaan: Bacaan.berikutnya(riwayat, s['level_bacaan'] as String? ?? '',
                 metodeUtama: _profile?['metode_bacaan_default'] as String? ?? 'IQRO'),
             pembantu: true,
+            riwayat: riwayat,
           ),
         );
         if (h is! HasilSimak) return;
@@ -306,8 +306,7 @@ class _MentorShellState extends State<MentorShell> {
         const SizedBox(height: 8),
         for (final d in semua)
           RuledRow(
-            leading: BookCover(Jilid.fromLevel(
-                KurikulumMateri.isQuranAyatBased(d['metode_bacaan'] as String) ? 'Juz 30' : d['surat_atau_jilid'] as String?)),
+            leading: BookCover(Jilid.dariSetoran(d)),
             title: d['id'] == null ? '${d['temp_nama_santri']}, adik baru' : d['nama_santri'] as String,
             subtitle: '${isiSetoran(d)}, ${artiNilai(d['nilai_kelancaran'])}',
             padding: 8,
