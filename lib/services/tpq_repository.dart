@@ -1088,6 +1088,43 @@ class TpqRepository {
     });
   }
 
+  /// Links infaq income rows that came from the cloud to their local bills.
+  ///
+  /// The cloud keeps only the text written by [markTagihanLunas], and without
+  /// the link a cancelled payment would stay in the cash book. With [hapusSisa],
+  /// for a phone that was just filled, rows of cancelled payments are dropped:
+  /// the cloud never forgets them.
+  Future<void> sambungkanKasInfaq({bool hapusSisa = false}) async {
+    await db.transaction((txn) async {
+      final kas = await txn.query(
+        'kas_tpq',
+        columns: ['id', 'keterangan'],
+        where: "tagihan_infaq_id IS NULL AND jenis = 'MASUK' AND kategori = 'Infaq Bulanan'",
+        orderBy: 'tanggal DESC, id DESC',
+      );
+      if (kas.isEmpty) return;
+      final tagihan = await txn.rawQuery('''
+        SELECT t.id, t.periode_bulan, t.status_pembayaran, s.nama,
+               EXISTS (SELECT 1 FROM kas_tpq k WHERE k.tagihan_infaq_id = t.id) AS tersambung
+        FROM tagihan_infaq t
+        JOIN santri s ON s.id = t.santri_id
+        ORDER BY t.id
+      ''');
+      final terpakai = {for (final t in tagihan) if (t['tersambung'] == 1) t['id']};
+      for (final k in kas) {
+        final ket = k['keterangan'] as String? ?? '';
+        final cocok = tagihan.where((t) => ket.startsWith('Infaq ${t['periode_bulan']} - ${t['nama']} ('));
+        final t = cocok.where((t) => t['status_pembayaran'] == 'LUNAS' && !terpakai.contains(t['id'])).firstOrNull;
+        if (t != null) {
+          terpakai.add(t['id']);
+          await txn.update('kas_tpq', {'tagihan_infaq_id': t['id']}, where: 'id = ?', whereArgs: [k['id']]);
+        } else if (hapusSisa && cocok.isNotEmpty) {
+          await txn.delete('kas_tpq', where: 'id = ?', whereArgs: [k['id']]);
+        }
+      }
+    });
+  }
+
   Future<List<TagihanMatchCandidate>> listOpenTagihanCandidates() async {
     final openRows = await listTagihan(onlyUnpaid: true);
     // Compute combined group totals per (periode_bulan, grup_bayar_kode)
