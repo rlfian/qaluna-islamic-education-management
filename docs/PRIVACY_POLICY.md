@@ -1,6 +1,6 @@
 # Kebijakan Privasi: QALUNA - Manajemen TPQ
 
-**Berlaku sejak:** 10 Desember 2026 (diperbarui 17 Desember 2026)  
+**Berlaku sejak:** 10 Desember 2026 (diperbarui 23 Desember 2026)  
 **Pengembang di Google Play:** LABKOMIF UIN Bandung (tim QALUNA / Kelompok 6)  
 **Package ID:** `app.project.kelompok6`  
 **Kontak privasi:** rlfiann26@gmail.com
@@ -9,9 +9,9 @@ Kebijakan ini berlaku untuk aplikasi Android **QALUNA - Manajemen TPQ**. Aplikas
 
 ## 1. Data yang diproses
 
-QALUNA dapat dipakai sepenuhnya tanpa akun. Dalam mode ini semua data tersimpan di ruang penyimpanan privat aplikasi pada perangkat Anda dan tidak dikirim ke server kami.
+Mulai versi 1.0.3, pengguna baru perlu masuk dengan akun Google atau email. Data TPQ tersimpan di ruang penyimpanan privat aplikasi pada perangkat Anda dan disinkronkan ke server cloud. TPQ yang sudah dibuat tanpa akun di versi sebelumnya tetap tersimpan di perangkat dan tidak dikirim selama Anda tidak masuk akun.
 
-Data dikirim ke server cloud **hanya jika Anda masuk** dengan akun Google atau email:
+Data berikut dikirim ke server cloud **setelah Anda masuk** dengan akun Google atau email:
 
 | Data | Contoh | Untuk apa |
 |---|---|---|
@@ -28,7 +28,7 @@ QALUNA tidak memproses pembayaran, tidak menyimpan data kartu atau rekening bank
 
 ## 2. Izin perangkat
 
-- **Mikrofon (`RECORD_AUDIO`):** dipakai hanya saat Ustadz menekan *Rekam Tasmi'*. Rekaman disimpan di perangkat dan hanya keluar dari perangkat jika Anda menekan *Bagikan*.
+- **Mikrofon (`RECORD_AUDIO`):** dipakai hanya saat Ustadz menekan *Rekam* saat menyimak. Rekaman disimpan di perangkat dan hanya keluar dari perangkat jika Anda menekan *Bagikan*.
 - **Biometrik (`USE_BIOMETRIC`):** dipakai untuk membuka kunci aplikasi. Verifikasi dilakukan oleh Android; QALUNA tidak menerima data sidik jari atau wajah.
 - **Internet (`INTERNET`):** dipakai untuk masuk akun dan sinkronisasi cloud.
 - **Kontak:** QALUNA tidak meminta izin kontak. Tombol *Kontak* membuka pemilih kontak Android, dan aplikasi hanya menerima satu nama dan nomor yang Anda pilih.
@@ -59,7 +59,7 @@ QALUNA tidak ditujukan untuk dipakai langsung oleh anak. Data santri dimasukkan 
 - Rekaman suara untuk setoran yang laporannya sudah dikirim dihapus otomatis dari perangkat setelah **30 hari**.
 - Data di perangkat dapat dihapus lewat *Setelan Android > Aplikasi > QALUNA > Penyimpanan > Hapus data*.
 
-Untuk menghapus akun dan data cloud, ketuk ikon **Akun & Privasi** di bagian atas aplikasi, lalu **Hapus Akun & Data Cloud**, atau ikuti halaman [Penghapusan Akun & Data](DELETE_ACCOUNT.md).
+Untuk menghapus akun dan data cloud, buka **Akun dan privasi** (tekan foto atau inisial akun di kanan atas; untuk Kepala ada di tab **Lainnya**), lalu **Hapus akun dan data**, atau ikuti halaman [Penghapusan Akun & Data](DELETE_ACCOUNT.md).
 
 ## 7. Perubahan kebijakan
 

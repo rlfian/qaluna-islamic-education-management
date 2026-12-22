@@ -7,6 +7,7 @@ import 'package:qaluna_tpq/services/report_pdf_service.dart';
 import 'package:qaluna_tpq/services/tpq_repository.dart';
 import 'package:qaluna_tpq/ui/screens/login_screen.dart';
 import 'package:qaluna_tpq/ui/screens/setup_wizard_screen.dart';
+import 'package:qaluna_tpq/ui/widgets/qaluna_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -210,77 +211,72 @@ void main() {
         final repo = TpqRepository(db);
 
         await tester.pumpWidget(QalunaApp(repo: repo));
-        await pumpUntilFound(tester, find.text('Selamat Datang di QALUNA'));
+        await pumpUntilFound(tester, find.text('Daftarkan TPQ baru'));
 
-        expect(find.text('Selamat Datang di QALUNA'), findsOneWidget);
-        expect(find.text('Masuk dengan Akun Google'), findsOneWidget);
-        expect(find.text('Daftarkan TPQ Baru'), findsOneWidget);
+        // A build without cloud settings has no sign-in page.
+        expect(find.textContaining('Selamat datang'), findsNothing);
+        expect(find.text('Daftarkan TPQ baru'), findsOneWidget);
         expect(find.textContaining('Data Contoh'), findsNothing);
 
-        await tester.tap(find.text('Daftarkan TPQ Baru'));
+        await tester.tap(find.text('Daftarkan TPQ baru'));
         await Future<void>.delayed(const Duration(milliseconds: 200));
         await tester.pump();
         await Future<void>.delayed(const Duration(milliseconds: 200));
         await tester.pump();
 
-        final fields = find.byType(TextField);
-        await tester.enterText(fields.at(0), 'TPQ Nurul Huda');
-        await tester.enterText(fields.at(1), 'Ust. Mansur');
-        await tester.enterText(fields.at(3), 'Ust. Mansur');
-        await tester.ensureVisible(fields.at(4));
-        await tester.enterText(fields.at(4), '123456');
-        await tester.ensureVisible(fields.at(5));
-        await tester.enterText(fields.at(5), '123456');
+        Future<void> tap(String label) async {
+          await tester.tap(find.text(label).last);
+          await tester.pump(const Duration(milliseconds: 500));
+        }
 
-        final nextBtn = find.text('Simpan & Lanjut Tambah Santri');
-        await tester.ensureVisible(nextBtn);
+        await tester.enterText(find.byType(TextField).at(0), 'TPQ Nurul Huda');
+        await tester.enterText(find.byType(TextField).at(1), 'Ust. Mansur');
+        await tap('Lanjut');
+        await pumpUntilFound(tester, find.text('Santri pertama'));
+        await tap('Nanti saja');
+        await pumpUntilFound(tester, find.text('PIN keuangan'));
+        // No way past the PIN: it protects this phone from now on.
+        expect(tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed, isNull);
+        await tester.enterText(find.byType(TextField).at(1), '1234');
         await tester.pump();
-        await tester.tap(nextBtn);
-        await pumpUntilFound(tester, find.textContaining('2. Tambah Data Santri'));
-
-        expect(find.textContaining('2. Tambah Data Santri'), findsOneWidget);
-
-        final toStep3 = find.text('Lanjut Pengaturan Infaq');
-        await tester.ensureVisible(toStep3);
-        await tester.pump();
-        await tester.tap(toStep3);
-
-        final finishBtn = find.text('Selesai & Masuk QALUNA');
-        await pumpUntilFound(tester, finishBtn);
-        await tester.ensureVisible(finishBtn);
-        await tester.pump();
-        await tester.tap(finishBtn);
-        await pumpUntilFound(tester, find.text('TPQ NURUL HUDA'));
-
-        expect(find.text('TPQ NURUL HUDA'), findsOneWidget);
-        expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
+        await tap('Selesai');
+        await pumpUntilFound(tester, find.text('Raknya masih kosong'));
+        expect(find.text('TPQ Nurul Huda'), findsOneWidget);
         expect(await AuthService.loadSavedSessionJson(), isNotNull);
 
-        // Logout -> Role Gateway must appear, then tap Kepala portal & verify wrong PIN rejected
+        // The same PIN guards the money pages.
+        await tester.pump(const Duration(seconds: 1));
+        await tap('Kas');
+        await pumpUntilFound(tester, find.text('Masukkan PIN keuangan'));
+        expect(find.text('Buku kas'), findsNothing);
+        for (final x in ['1', '2', '3', '4']) {
+          await tap(x);
+        }
+        await pumpUntilFound(tester, find.text('Buku kas'));
+        await tap('Beranda');
+
+        await tester.tap(find.byTooltip('Akun'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
         await tester.tap(find.text('Keluar'));
-        await pumpUntilFound(tester, find.text('Pilih Portal Akun Anda'));
-        expect(find.text('Pilih Portal Akun Anda'), findsOneWidget);
+        await pumpUntilFound(tester, find.text('Masuk sebagai siapa?'));
         expect(await AuthService.loadSavedSessionJson(), isNull);
 
-        await tester.tap(find.text('Kepala / Admin / Bendahara'));
-        await tester.pump();
-
-        await tester.enterText(find.byType(TextField).first, '999999');
-        await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
-        await pumpUntilFound(tester, find.textContaining('PIN Kepala TPQ salah'));
-        expect(find.textContaining('PIN Kepala TPQ salah'), findsOneWidget);
-
-        await tester.enterText(find.byType(TextField).first, '123456');
-        await tester.tap(find.text('Masuk sebagai Kepala TPQ'));
-        await pumpUntilFound(tester, find.text('Santri Hadir Hari Ini'));
-        expect(find.text('Santri Hadir Hari Ini'), findsOneWidget);
+        await tap('Kepala TPQ');
+        await tester.enterText(find.byType(TextField).first, '9999');
+        await tap('Masuk');
+        await pumpUntilFound(tester, find.text('PIN-nya belum cocok. Coba lagi.'));
+        expect(find.text('PIN-nya belum cocok. Coba lagi.'), findsOneWidget);
+        await tester.enterText(find.byType(TextField).first, '1234');
+        await tap('Masuk');
+        await pumpUntilFound(tester, find.text('Raknya masih kosong'));
         expect(await AuthService.loadSavedSessionJson(), isNotNull);
 
         await db.close();
       });
     });
 
-    testWidgets('Setup wizard shows a visible error when the first PIN is empty', (tester) async {
+    testWidgets('Setup wizard asks for the TPQ name first', (tester) async {
       tester.view.physicalSize = const Size(360, 560);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -289,22 +285,108 @@ void main() {
         SharedPreferences.setMockInitialValues({});
         repo = TpqRepository(await DatabaseHelper.openTestDatabase(databaseFactoryFfi));
       });
-      await tester.pumpWidget(MaterialApp(
-        home: SetupWizardScreen(repo: repo, onCompleted: (_) {}, onRestoredNeedLogin: () {}),
-      ));
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(0), 'Ali');
-      await tester.ensureVisible(fields.at(5));
-      await tester.enterText(fields.at(5), '1234');
-      final nextBtn = find.text('Simpan & Lanjut Tambah Santri');
-      await tester.ensureVisible(nextBtn);
+      await tester.pumpWidget(MaterialApp(home: SetupWizardScreen(repo: repo, onCompleted: (_) {})));
+      await tester.tap(find.text('Lanjut'));
       await tester.pumpAndSettle();
-      await tester.tap(nextBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('PIN wajib diisi').hitTestable(), findsOneWidget);
-      expect(tester.widget<TextField>(fields.at(4)).focusNode!.hasFocus, isTrue);
+      expect(find.text('Tulis nama TPQ dulu.').hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField).first).focusNode!.hasFocus, isTrue);
       await tester.runAsync(() => repo.db.close());
+    });
+
+    testWidgets('A grade saves the setoran at once and can be undone', (tester) async {
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
+        final repo = TpqRepository(db);
+        await repo.upsertProfile(namaTpq: 'TPQ Al-Ikhlas');
+        final u = await repo.saveUstadz(nama: 'Ust. Ahmad');
+        final s = await repo.saveSantri(nama: 'Dimas Saputra', namaWali: 'Ibu Ratna', levelBacaan: 'Iqro Jilid 2');
+        await repo.recordSetoran(
+          santriId: s,
+          metodeBacaan: 'IQRO',
+          suratAtauJilid: 'Iqro Jilid 2',
+          ayatMulai: 18,
+          ayatSelesai: 18,
+          ayatAtauHalaman: 'hal. 18',
+          nilaiKelancaran: 'LANCAR',
+          nilaiTajwid: 'A',
+          pencatatNama: 'Ust. Ahmad',
+          timestamp: DateTime.now().subtract(const Duration(days: 1)),
+        );
+        await tester.pumpWidget(QalunaApp(
+          repo: repo,
+          initialSession: LoginSession(role: QalunaRole.ustadz, ustadzId: u, ustadzNama: 'Ust. Ahmad'),
+        ));
+        await pumpUntilFound(tester, find.text('Mulai simak'));
+        expect(find.text('Lanjut halaman 19'), findsOneWidget);
+        await tester.tap(find.text('Mulai simak'));
+        await pumpUntilFound(tester, find.text('Pilih tajwid dulu, lalu nilainya'));
+        await tester.pump(const Duration(milliseconds: 500));
+
+        // Nothing is saved before the tajwid is chosen.
+        await tester.tap(find.text('Lancar'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect((await repo.listSetoran()).length, 1);
+
+        await tester.ensureVisible(find.text('B+'));
+        await tester.pump();
+        await tester.tap(find.text('B+'));
+        await tester.pump();
+        await tester.tap(find.text('Lancar'));
+        await pumpUntilFound(tester, find.text('Dimas lancar, tersimpan'));
+        final baru = (await repo.listSetoran()).first;
+        expect((baru['ayat_selesai'], baru['nilai_tajwid'], baru['nilai_kelancaran']), (19, 'B+', 'LANCAR'));
+
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text('Urungkan'));
+        await pumpUntilFound(tester, find.text('Mulai simak'));
+        expect((await repo.listSetoran()).length, 1);
+        await tester.pumpWidget(const SizedBox());
+        await db.close();
+      });
+    });
+
+    testWidgets('Rapor gate opens only the family whose number was typed', (tester) async {
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        final db = await DatabaseHelper.openTestDatabase(databaseFactoryFfi);
+        final repo = TpqRepository(db);
+        await repo.upsertProfile(namaTpq: 'TPQ Al-Ikhlas');
+        for (final (nama, wa) in [
+          ('Ahmad', '081200001111'),
+          ('Budi', '081200002222'),
+          ('Citra', '081200002222'),
+          ('Dewi', '081200003333'),
+          ('Eka', '085700003333'),
+        ]) {
+          await repo.saveSantri(nama: nama, namaWali: 'Wali $nama', noWaWali: wa, levelBacaan: 'Iqro Jilid 1');
+        }
+        await tester.pumpWidget(QalunaApp(repo: repo, initialSession: const LoginSession(role: QalunaRole.wali)));
+        await pumpUntilFound(tester, find.text('Rapor anak'));
+        await pumpUntilFound(tester, find.text('Buka rapor'));
+
+        Future<void> coba(String kode) async {
+          await tester.enterText(find.byType(EditableText), kode);
+          await tester.pump();
+          await tester.tap(find.text('Buka rapor'));
+          await tester.pump();
+        }
+
+        // Wrong digits, and digits shared by two families, stay closed.
+        for (final kode in ['9999', '3333']) {
+          await coba(kode);
+          expect(find.textContaining('belum cocok'), findsOneWidget, reason: kode);
+          expect(find.byType(QalunaNavBar), findsNothing, reason: kode);
+        }
+        await coba('2222');
+        await pumpUntilFound(tester, find.text('Budi'));
+        expect(find.text('Citra'), findsOneWidget);
+        for (final lain in ['Ahmad', 'Dewi', 'Eka']) {
+          expect(find.text(lain), findsNothing, reason: lain);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await db.close();
+      });
     });
 
     testWidgets('All 4 authenticated role sessions render cleanly', (tester) async {
@@ -335,7 +417,10 @@ void main() {
           await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 150));
           await tester.pump();
-          expect(find.text('TPQ AL-IKHLAS'), findsOneWidget);
+          await pumpUntilFound(tester, find.byType(QalunaNavBar));
+          expect(find.byType(QalunaNavBar), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
         }
 
         await db.close();

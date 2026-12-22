@@ -43,6 +43,10 @@ abstract final class KurikulumMateri {
       metode == 'MURAJAAH' ||
       metode == 'TADARUS_ALQURAN';
 
+  /// Prayers, hadith and worship practice: learned whole, without a page.
+  static bool isMateriLepas(String metode) =>
+      metode == 'DOA_HARIAN' || metode == 'HADITS' || metode == 'PRAKTIK_IBADAH';
+
   static String labelMetode(String metode) {
     return switch (metode) {
       'IQRO' => 'Iqro',
@@ -51,11 +55,11 @@ abstract final class KurikulumMateri {
       'QIRAATI' => 'Qiraati',
       'YANBUA' => "Yanbu'a",
       'TADARUS_ALQURAN' => "Tadarus Al-Qur'an",
-      'TAHFIDZ_BARU' => 'Tahfidz Baru',
+      'TAHFIDZ_BARU' => 'Hafalan baru',
       'MURAJAAH' => 'Murajaah',
-      'DOA_HARIAN' => 'Doa Harian',
-      'HADITS' => 'Hadits Pilihan',
-      'PRAKTIK_IBADAH' => 'Praktik Ibadah',
+      'DOA_HARIAN' => 'Doa harian',
+      'HADITS' => 'Hadits',
+      'PRAKTIK_IBADAH' => 'Praktik ibadah',
       _ => metode,
     };
   }

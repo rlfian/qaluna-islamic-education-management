@@ -24,6 +24,11 @@ void main() {
       loader.addFont(File('$dir/$name').readAsBytes().then((b) => ByteData.sublistView(b)));
     }
     await loader.load();
+    final figtree = FontLoader('Figtree');
+    for (final name in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+      figtree.addFont(File('assets/fonts/Figtree-$name.ttf').readAsBytes().then((b) => ByteData.sublistView(b)));
+    }
+    await figtree.load();
   });
 
   for (final scale in [1.0, 1.3]) {
@@ -115,97 +120,84 @@ void main() {
           await settle();
         }
 
-        Future<void> tapAndClose(String label, String close) async {
+        Future<void> tap(String label) async {
+          where = '$where > $label';
           final f = find.text(label);
           if (f.evaluate().isEmpty) {
-            problems.add('$where: tombol "$label" tidak ditemukan');
+            problems.add('$where: tidak ditemukan');
             return;
           }
-          await tester.ensureVisible(f.first);
+          await tester.ensureVisible(f.last);
           await settle();
-          await tester.tap(f.first);
+          await tester.tap(find.text(label).last);
           await settle();
-          if (close.isNotEmpty) {
-            await tester.tap(find.text(close).last);
-          } else {
-            tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-          }
+        }
+
+        /// Opens a page from the current one, scrolls through it and returns.
+        Future<void> page(String label) async {
+          final asal = where;
+          await tap(label);
+          await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000), warnIfMissed: false);
+          await settle();
+          tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+          await settle();
+          where = asal;
+        }
+
+        Future<void> tab(String label) async {
+          where = '${where.split(':').first}: $label';
+          await tester.tap(find.descendant(of: find.byType(QalunaNavBar), matching: find.text(label)));
           await settle();
         }
 
         where = 'login';
         await open(null);
-        for (final portal in [
-          'Kepala / Admin / Bendahara',
-          'Ustadz / Ustadzah Penyimak',
-          'Wali Santri / Orang Tua',
-          'Santri Senior / Mentor Sebaya',
-        ]) {
-          where = 'login $portal';
-          await tester.ensureVisible(find.text(portal));
-          await settle();
-          await tester.tap(find.text(portal));
-          await settle();
-          await tester.tap(find.text('Ganti Portal'));
+        for (final peran in ['Kepala TPQ', 'Ustadz atau ustadzah', 'Wali santri', 'Santri senior']) {
+          where = 'login';
+          await tap(peran);
+          await tester.tap(find.byTooltip('Kembali'));
           await settle();
         }
 
-        where = 'kepala beranda';
+        where = 'kepala';
         await open(const LoginSession(role: QalunaRole.kepala));
-        // Regression: the top half of the gold "+" button used to ignore taps.
-        final fab = find.descendant(
-          of: find.byType(QalunaFigcraftBottomBar),
-          matching: find.byIcon(Icons.add),
-        );
-        await tester.tapAt(tester.getCenter(fab) - const Offset(0, 22));
-        await settle();
-        expect(find.text('Tambah & Aksi Cepat'), findsOneWidget);
+        await tab('Santri');
+        await page('Muhammad Zaki Abdurrahman Al-Ghifari Ramadhan');
+        await tab('Infaq');
+        await page('Cek transfer');
+        await page('Ingatkan lewat WA');
+        await page('Bapak Hendra Kusuma Wijaya');
+        await tab('Kas');
+        await page('Catat uang');
+        await tab('Lainnya');
+        for (final x in ['Jadwal dan libur', 'QRIS dan tanda tangan', 'Simpan cadangan', 'Profil TPQ', 'Akun dan privasi']) {
+          await page(x);
+        }
+
+        where = 'ustadz';
+        await open(LoginSession(role: QalunaRole.ustadz, ustadzId: uId, ustadzNama: 'Ustadzah Siti Nur Aisyah'));
+        // One santri had a setoran today, so only the other one is up.
+        await tap('Mulai simak');
+        expect(find.text('Pilih tajwid dulu, lalu nilainya'), findsOneWidget);
         tester.state<NavigatorState>(find.byType(Navigator).first).pop();
         await settle();
+        await tab('Absen');
+        await tap('Muhammad Zaki Abdurrahman Al-Ghifari Ramadhan');
+        await tab('Murajaah');
+        await page('Perbaiki');
+        await tab('Periksa');
+        await page('Ubah');
 
-        where = 'kepala infaq';
-        await tester.scrollUntilVisible(
-          find.text('Tagihan Infaq & Transfer'),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await settle();
-        await tester.tap(find.text('Tagihan Infaq & Transfer'));
-        await settle();
-        await tapAndClose('Bayar Di Muka', 'Batal');
-        await tapAndClose('Smart Paste & Uji QRIS', '');
-
-        where = 'kepala santri';
-        await tester.tap(find.text('Santri'));
-        await settle();
-        await tapAndClose('Anak', '');
-        where = 'kepala kas';
-        await tester.tap(find.text('Catat Kas'));
-        await settle();
-        await tapAndClose('Catat Kas Masuk / Keluar', 'Batal');
-        await tapAndClose('Kunci PIN', 'Batal');
-        where = 'kepala cadangan';
-        await tester.tap(find.text('Cadangan'));
-        await settle();
-        await tapAndClose('Tambah Jadwal', 'Batal');
-        await tapAndClose('Ekspor / Pulihkan Backup (.tpqbak AES-256)', '');
-        await tapAndClose('Pengaturan QRIS, TTD Piagam & Rapor Web', 'Batal');
-
-        Future<void> tabs(String role, LoginSession session, List<String> labels) async {
-          await open(session);
-          for (final l in labels) {
-            where = '$role $l';
-            await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(l)));
-            await settle();
-          }
+        where = 'wali';
+        await open(LoginSession(role: QalunaRole.wali, waliSantriId: sId));
+        for (final x in ['Hafalan', 'Rapor', 'Infaq']) {
+          await tab(x);
         }
-
-        await tabs('ustadz', LoginSession(role: QalunaRole.ustadz, ustadzId: uId, ustadzNama: 'Ustadzah Siti Nur Aisyah'),
-            ['Antrean', 'Absen', 'Simak', 'Pembantu', 'Murajaah']);
-        await tabs('wali', LoginSession(role: QalunaRole.wali, waliSantriId: sId),
-            ['Pesan WA', 'Rapor', 'Peta Juz 30', 'Bayar Infaq']);
-        await tabs('mentor', const LoginSession(role: QalunaRole.mentor, mentorNama: 'Kakak Ali'),
-            ['Adik Kelas', 'Simak Draf', 'Kirim Ustadz']);
+        where = 'senior';
+        await open(const LoginSession(role: QalunaRole.mentor, mentorNama: 'Kakak Ali'));
+        await page('Ada adik baru');
+        await tab('Kirim');
+        await page('Ubah');
 
         await tester.pumpWidget(const SizedBox());
         await db.close();
@@ -235,12 +227,12 @@ void main() {
     await tester.enterText(fields.at(1), '1234');
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('PIN wajib diisi').hitTestable(), findsOneWidget);
+    expect(find.text('Isi 4 sampai 6 angka.').hitTestable(), findsOneWidget);
 
     await tester.enterText(fields.at(0), '4321');
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
-    expect(find.text('PIN tidak sama').hitTestable(), findsOneWidget);
+    expect(find.text('PIN-nya belum sama.').hitTestable(), findsOneWidget);
     expect(result, isNull);
 
     await tester.enterText(fields.at(1), '4321');

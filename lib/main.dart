@@ -7,6 +7,7 @@ import 'services/auth_service.dart';
 import 'services/cloud_sync_service.dart';
 import 'services/tpq_repository.dart';
 import 'theme/qaluna_theme.dart';
+import 'theme/warna.dart';
 import 'ui/screens/kepala_shell.dart';
 import 'ui/screens/login_screen.dart';
 import 'ui/screens/mentor_shell.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   await CloudSyncService.initializeIfConfigured();
   final db = await DatabaseHelper.instance.database;
   final repo = TpqRepository(db);
+  await CloudSyncService.muatPengaturan();
   TpqRepository.onCloudSync = CloudSyncService.syncLocalToCloudInBackground;
   try {
     await repo.cleanupExpiredAudioFiles();
@@ -54,6 +56,7 @@ class QalunaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
       theme: buildQalunaTheme(),
+      darkTheme: buildQalunaTheme(Warna.gelap),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
