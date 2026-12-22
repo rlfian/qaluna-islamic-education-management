@@ -221,16 +221,25 @@ Tes mencakup layanan inti (QRIS, WhatsApp, murajaah, cadangan, PIN), basis data,
 
 ```text
 lib/
-├── data/         Basis data SQLite dan daftar 114 surat
-├── services/     Logika utama: setoran, infaq, QRIS, PDF, cadangan, cloud
-├── theme/        Warna dan tema aplikasi
-└── ui/           Layar tiap peran dan komponen bersama
-supabase/         Migrasi basis data cloud dan aturan akses
-test/             Tes layanan, basis data, dan tampilan
+├── main.dart
+├── data/
+│   ├── database_helper.dart
+│   ├── surah_lookup.dart
+│   └── models/    Model data, enum, dan ekspor model
+├── services/     Repository, autentikasi, cloud, backup, PDF, QRIS, dan layanan lain
+├── theme/        Tema dan token desain
+└── ui/
+    ├── screens/  Login, setup, dan shell empat peran
+    └── widgets/  Widget dan helper UI bersama
+supabase/
+└── migrations/   Migrasi basis data cloud
+test/             Tes model, layanan/repository/UI, dan layout layar kecil
 assets/playstore/ Ikon, banner, dan tangkapan layar
 design/           Berkas desain, token, dan skrip FigCraft
-docs/             PRD, kebijakan privasi, dan panduan Play Store
+docs/             PRD, arsitektur, kebijakan privasi, dan panduan
 ```
+
+Peta modul, aktor, dan alur data tersedia di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ## Desain UI/UX
 
