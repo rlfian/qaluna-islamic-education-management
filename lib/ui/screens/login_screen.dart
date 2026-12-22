@@ -173,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
     });
     try {
-      if (!CloudSyncService.isConfigured || CloudSyncService.googleWebClientId.isEmpty) {
+      if (!CloudSyncService.isConfigured || !CloudSyncService.isGoogleSignInAvailable) {
         _showError('Login Google belum aktif pada build ini. Gunakan Portal Peran di bawah.');
         return;
       }

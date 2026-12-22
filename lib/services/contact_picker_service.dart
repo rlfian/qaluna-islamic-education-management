@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Opens the Android system contact picker. Only the chosen number is shared
+/// Opens the system contact picker (Android and iOS). Only the chosen number is shared
 /// with the app, so no contacts permission is requested.
 class ContactPickerService {
   static const _channel = MethodChannel('qaluna/contact_picker');

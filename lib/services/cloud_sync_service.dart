@@ -52,7 +52,22 @@ class CloudSyncService {
   static const String supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
   static const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
+  static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
+
   static bool _ready = false;
+
+  /// iOS needs its own OAuth client; without one the native SDK cannot sign in.
+  static bool get isGoogleSignInAvailable =>
+      googleWebClientId.isNotEmpty &&
+      (defaultTargetPlatform != TargetPlatform.iOS || googleIosClientId.isNotEmpty);
+
+  static GoogleSignIn _googleSignIn() => GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        clientId: defaultTargetPlatform == TargetPlatform.iOS && googleIosClientId.isNotEmpty
+            ? googleIosClientId
+            : null,
+        serverClientId: googleWebClientId.isEmpty ? null : googleWebClientId,
+      );
 
   static bool get isConfigured => _ready;
 
@@ -72,7 +87,7 @@ class CloudSyncService {
   static SupabaseClient? get client =>
       isConfigured ? Supabase.instance.client : null;
 
-  /// Signs in with Google OAuth (Android native picker -> Supabase ID token).
+  /// Signs in with Google OAuth (native picker -> Supabase ID token).
   static Future<User?> signInWithGoogle() async {
     final supa = client;
     if (supa == null) {
@@ -80,11 +95,10 @@ class CloudSyncService {
         'Konfigurasi Cloud Supabase belum diisi pada build ini. Gunakan mode perangkat lokal atau isi SUPABASE_URL & SUPABASE_ANON_KEY.',
       );
     }
-    final googleSignIn = GoogleSignIn(
-      scopes: const ['email', 'profile'],
-      serverClientId: googleWebClientId.isEmpty ? null : googleWebClientId,
-    );
-    final googleUser = await googleSignIn.signIn();
+    if (!isGoogleSignInAvailable) {
+      throw StateError('Login Google belum aktif pada build ini. Gunakan email.');
+    }
+    final googleUser = await _googleSignIn().signIn();
     if (googleUser == null) return null;
     final googleAuth = await googleUser.authentication;
     final idToken = googleAuth.idToken;
