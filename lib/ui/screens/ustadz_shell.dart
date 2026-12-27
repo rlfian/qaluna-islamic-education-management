@@ -134,6 +134,7 @@ class _UstadzShellState extends State<UstadzShell> {
                 Bacaan.berikutnya(riwayat, s['level_bacaan'] as String? ?? '',
                     metodeUtama: _profile?['metode_bacaan_default'] as String? ?? 'IQRO'),
             kabari: _kabari && punyaWa,
+            riwayat: riwayat,
           ),
         );
         if (hasil == null) return;
@@ -572,7 +573,7 @@ class _UstadzShellState extends State<UstadzShell> {
     final metode = r['metode_bacaan'] as String;
     if (KurikulumMateri.isQuranAyatBased(metode) || KurikulumMateri.isMateriLepas(metode)) {
       // Short, so it stays on one line beside the button.
-      return isiSetoran(r).replaceFirst(' ayat ', ' ');
+      return isiSetoran(r).replaceFirst(' ayat ', ' ').replaceFirst(' halaman ', ' hal. ');
     }
     final j = Jilid.fromLevel(r['surat_atau_jilid'] as String?);
     return '${j.label.toLowerCase()} hal. ${r['ayat_selesai']}';
@@ -618,7 +619,7 @@ class _UstadzShellState extends State<UstadzShell> {
           Tx.sub('$jumlah catatan${dari.length == 1 ? ' dari ${dari.first}' : ''}. Wali baru bisa melihatnya setelah kamu setujui.'),
         for (final d in _draftList)
           _catatan(
-            Jilid.fromLevel(_materiCover(d)),
+            Jilid.dariSetoran(d),
             d['nama_santri'] as String,
             d,
             Btn('Ubah', () => _perbaiki(d, draf: true), line: true, height: 48),
@@ -626,7 +627,7 @@ class _UstadzShellState extends State<UstadzShell> {
           ),
         for (final d in _asing)
           _catatan(
-            Jilid.fromLevel(_materiCover(d)),
+            Jilid.dariSetoran(d),
             d['temp_nama_santri'] as String? ?? 'Tanpa nama',
             d,
             Btn('Lewati', () => _lewatiAsing(d), line: true, height: 48),
@@ -639,8 +640,12 @@ class _UstadzShellState extends State<UstadzShell> {
     ];
   }
 
-  String _materiCover(Map<String, Object?> d) =>
-      KurikulumMateri.isQuranAyatBased(d['metode_bacaan'] as String? ?? '') ? 'Juz 30' : d['surat_atau_jilid'] as String? ?? '';
+  /// The level a new child gets from its first note.
+  String _levelDari(Map<String, Object?> d) {
+    final j = Jilid.dariSetoran(d);
+    if (j.key != 'quran') return d['surat_atau_jilid'] as String? ?? '';
+    return KurikulumMateri.perAyat(d) && j.mark == '30' ? 'Juz 30' : "Al-Qur'an";
+  }
 
   Widget _catatan(Jilid j, String nama, Map<String, Object?> d, Widget kiri, Widget kanan, {bool asing = false}) {
     final catatan = (d['catatan_ustadz'] as String? ?? '').trim();
@@ -713,8 +718,8 @@ class _UstadzShellState extends State<UstadzShell> {
             for (final x in sama)
               {
                 ...x,
-                if (x['temp_level_bacaan'] == null && Jilid.fromLevel(_materiCover(x)).key != 'lain')
-                  'temp_level_bacaan': _materiCover(x),
+                if (x['temp_level_bacaan'] == null && Jilid.fromLevel(_levelDari(x)).key != 'lain')
+                  'temp_level_bacaan': _levelDari(x),
               },
           ],
           newSantriResolution: {d['santri_uuid'] as String: -1},
@@ -749,7 +754,7 @@ String terakhirSingkat(Map<String, Object?>? r) {
   if (r == null) return 'Setoran pertama';
   final nilai = sentenceCase(r['nilai_kelancaran']).toLowerCase();
   if (KurikulumMateri.isMateriLepas(r['metode_bacaan'] as String)) return 'Terakhir ${r['surat_atau_jilid']}, $nilai';
-  return KurikulumMateri.isQuranAyatBased(r['metode_bacaan'] as String)
+  return KurikulumMateri.perAyat(r)
       ? 'Terakhir ${r['surat_atau_jilid']} ayat ${r['ayat_selesai']}, $nilai'
       : 'Terakhir halaman ${r['ayat_selesai']}, $nilai';
 }

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../data/surah_lookup.dart';
+
 class ReportPdfService {
   static Future<Uint8List> buildRaporSantriPdf({
     required String namaTpq,
@@ -98,7 +100,7 @@ class ReportPdfService {
               cellPadding: const pw.EdgeInsets.all(6),
               data: recentSetoran.map((r) {
                 final tgl = (r['tanggal_waktu'] as String? ?? '').split('T').first;
-                final materi = '${r['metode_bacaan']} - ${r['surat_atau_jilid']}';
+                final materi = '${KurikulumMateri.labelMetode(r['metode_bacaan'] as String)} - ${r['surat_atau_jilid']}';
                 final capaian = r['ayat_atau_halaman'] as String? ?? '-';
                 final nilai = '${r['nilai_kelancaran']} (${r['nilai_tajwid']})';
                 return [tgl, materi, capaian, nilai];

@@ -49,6 +49,13 @@ abstract final class KurikulumMateri {
       metode == 'MURAJAAH' ||
       metode == 'TADARUS_ALQURAN';
 
+  /// Reading from the mushaf counted in pages: tadarus without a surah number.
+  static bool perHalamanMushaf(Map<String, Object?> setoran) =>
+      setoran['metode_bacaan'] == 'TADARUS_ALQURAN' && setoran['nomor_surat'] == null;
+
+  static bool perAyat(Map<String, Object?> setoran) =>
+      isQuranAyatBased(setoran['metode_bacaan'] as String? ?? '') && !perHalamanMushaf(setoran);
+
   /// Prayers, hadith and worship practice: learned whole, without a page.
   static bool isMateriLepas(String metode) =>
       metode == 'DOA_HARIAN' || metode == 'HADITS' || metode == 'PRAKTIK_IBADAH';
