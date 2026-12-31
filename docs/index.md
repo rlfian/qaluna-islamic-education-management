@@ -16,3 +16,11 @@ QALUNA membantu lembaga TPQ, TPA, dan rumah tahfidz mengelola kegiatan belajar m
 - [Penghapusan Akun & Data](DELETE_ACCOUNT.md)
 
 Pengembang: **LABKOMIF UIN Bandung** (tim QALUNA / Kelompok 6) · Kontak: rlfiann26@gmail.com
+
+## Dokumentasi teknis
+
+- [Arsitektur Aplikasi](ARSITEKTUR.md)
+- [Panduan iOS](IOS.md)
+- [Informasi Rilis Play Store](PLAY_STORE_LISTING.md)
+- [Perancangan Produk (PRD)](prd_perancangan_tpq_digital.md)
+
