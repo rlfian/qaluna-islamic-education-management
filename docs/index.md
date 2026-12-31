@@ -1,18 +1,23 @@
-# QALUNA - Manajemen TPQ
+﻿## Dokumentasi teknis
 
-QALUNA membantu lembaga TPQ, TPA, dan rumah tahfidz mengelola kegiatan belajar mengajar harian dari satu aplikasi Android.
+Dokumentasi berikut menjelaskan rancangan, implementasi, serta panduan penggunaan dan distribusi aplikasi QALUNA.
 
-## Fitur utama
+- [Arsitektur Aplikasi](ARSITEKTUR.md)  
+  Menjelaskan struktur aplikasi, pemetaan modul ke kode, aktor pengguna, lapisan data, dan status implementasi.
 
-- **Peran terpisah:** Kepala/Bendahara TPQ, Ustadz/Ustadzah Penyimak, Wali Santri, dan Santri Senior (Mentor Sebaya).
-- **Setoran hafalan per ayat:** catat setoran Iqro dan Tahfidz, rekam audio tasmi', dan kirim laporan ke WhatsApp wali.
-- **Peta progres Juz 30 dan 114 surat:** wali santri memantau capaian hafalan serta mengunduh rapor dan piagam PDF.
-- **Tagihan infaq dan QRIS statis:** buat tagihan bulanan, catat pelunasan ke buku kas TPQ, dan kirim pengingat WhatsApp.
-- **Offline-first dengan sinkronisasi cloud:** tetap berjalan tanpa internet, dengan sinkronisasi Supabase opsional dan cadangan terenkripsi AES-256.
+- [Panduan iOS](IOS.md)  
+  Berisi informasi status dukungan iOS, cara memperoleh build, instalasi, konfigurasi login Google, dan pengujian.
 
-## Informasi
+- [Panduan Upload ke Google Play Store](PLAY_STORE_LISTING.md)  
+  Memuat persiapan build dan aset, informasi listing aplikasi, pengisian Play Console, serta pemeriksaan sebelum rilis.
 
-- [Kebijakan Privasi](PRIVACY_POLICY.md)
-- [Penghapusan Akun & Data](DELETE_ACCOUNT.md)
+- [Perancangan Produk (PRD)](prd_perancangan_tpq_digital.md)  
+  Menjelaskan latar belakang produk, kebutuhan fungsional, aktor sistem, rancangan basis data, dan tahapan pengembangan.
 
-Pengembang: **LABKOMIF UIN Bandung** (tim QALUNA / Kelompok 6) · Kontak: rlfiann26@gmail.com
+## Kebijakan dan Pengelolaan Data
+
+- [Kebijakan Privasi](PRIVACY_POLICY.md)  
+  Menjelaskan data yang diproses, izin perangkat, keamanan, dan penyimpanan data pengguna.
+
+- [Penghapusan Akun & Data](DELETE_ACCOUNT.md)  
+  Menjelaskan prosedur permintaan penghapusan akun serta data yang dihapus dan dipertahankan.
